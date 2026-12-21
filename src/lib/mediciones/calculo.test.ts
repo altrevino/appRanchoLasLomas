@@ -39,6 +39,8 @@ test('formato y captura en octavos', () => {
   assert.equal(deCaptura({ p: '', o: '' }), null);
   assert.equal(deCaptura({ p: '18', o: '8' }), 'invalido');
   assert.equal(deCaptura({ p: '1.5', o: '' }), 'invalido');
+  assert.equal(deCaptura({ p: '152', o: '6' }), 1222);
+  assert.equal(deCaptura(aCaptura(1222)), 1222);
   assert.deepEqual(aCaptura(148), { p: '18', o: '4' });
   assert.deepEqual(aCaptura(144), { p: '18', o: '' });
 });

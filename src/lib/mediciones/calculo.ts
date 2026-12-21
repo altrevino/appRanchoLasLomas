@@ -109,7 +109,7 @@ export function deCaptura(c: Captura): Valor | 'invalido' {
   const p = c.p.trim();
   const o = c.o.trim();
   if (!p && !o) return null;
-  if ((p && !/^\d{1,2}$/.test(p)) || (o && !/^[0-7]$/.test(o))) return 'invalido';
+  if ((p && !/^\d{1,3}$/.test(p)) || (o && !/^[0-7]$/.test(o))) return 'invalido';
   return Number(p || 0) * 8 + Number(o || 0);
 }
 

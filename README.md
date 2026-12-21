@@ -2,7 +2,7 @@
 
 App interna del Rancho Las Lomas: mapa del rancho con espiaderos, censo simultáneo de venado cola blanca, bitácora de machos y medidor de distancias.
 
-Es una **web app**: se abre en **https://app.rancholaslomas.com.mx** desde el iPhone, sin instalar nada. El personal puede agregarla a la pantalla de inicio para usarla como app. Hecha con Expo (React Native para web) y Supabase; el mismo código puede compilarse como app nativa de iPhone más adelante (sección 14).
+Es una **web app**: se abre en **https://app.rancholaslomas.com.mx** desde el iPhone, sin instalar nada. El personal puede agregarla a la pantalla de inicio para usarla como app. Hecha con Expo (React Native para web) y Supabase; el mismo código puede compilarse como app nativa de iPhone más adelante (sección 15).
 
 | Fase | Contenido | Estado |
 |---|---|---|
@@ -217,7 +217,26 @@ Todo se actualiza al moverte. Cierra con **×**.
 
 Cada medición recibe un folio (M-001, M-002…). Se puede editar o borrar después.
 
-## 10. Personal del rancho (administrador)
+## 10. Fichas de salida (administrador)
+
+**Admin → Fichas de salida**. Solo los administradores la ven. Una ficha por cazador.
+
+1. **Nueva ficha**: cazador, fecha y tipo de cambio. Al abrirla trae sola el tipo de cambio del dólar de esa fecha; **Traer FIX de la fecha** lo vuelve a pedir y puedes escribir otro a mano (queda anotado «Captura manual»).
+2. **Cuotas diarias**: días del cazador (2 por omisión), número de invitados y días por invitado.
+3. **Animales cazados**: venado cola blanca, borrego rojo iraní u oryx cimitarra. Para el venado eliges una medición guardada (salen primero las del mismo cazador) o escribes la puntuación bruta B&C. Se redondea a pulgadas: hasta 4/8 hacia abajo, más de 4/8 hacia arriba. Base hasta 140 pulgadas y un cargo por cada pulgada arriba de 140.
+4. **Otros cargos**: concepto, monto y moneda (pesos o dólares).
+5. **Anticipos**: el total recibido y su moneda.
+6. El resumen muestra total, anticipos y **saldo pendiente** en dólares y en pesos. Lo capturado en pesos se convierte con el tipo de cambio de la ficha.
+7. **Preparar PDF** y luego **Compartir PDF** o **Descargar PDF**: una hoja carta bilingüe (español e inglés) con el desglose y el saldo.
+
+Cada ficha recibe un folio (S-001, S-002…). **Admin → Tarifas** cambia los precios para las fichas nuevas; cada ficha guarda las tarifas con que se creó, así que cambiar una tarifa no altera fichas anteriores.
+
+**Tipo de cambio.** Sin configurar nada, la app toma el dato del Diario Oficial de la Federación de esa fecha (es el FIX que Banxico determinó el día hábil anterior). Para usar el FIX del mismo día:
+
+1. Pide un token gratuito en el portal de Banxico SIE API (sección «Token»).
+2. En Supabase: **Edge Functions → Secrets → Add new secret**, nombre `BANXICO_TOKEN`, valor el token.
+
+## 11. Personal del rancho (administrador)
 
 **Admin → Personal**:
 
@@ -230,7 +249,7 @@ No puedes cambiar tu propio rol ni desactivarte (para no quedarte sin acceso). L
 
 ---
 
-## 11. Cargar el KML real del rancho
+## 12. Cargar el KML real del rancho
 
 El KML debe tener: un **polígono** (lindero), **líneas** (caminos) y **puntos con nombre** (espiaderos). Sirve el que exporta Google Earth, en `.kml` o `.kmz`.
 
@@ -276,7 +295,7 @@ npm run importar-kml -- --aplicar
 
 ---
 
-## 12. Comandos útiles
+## 13. Comandos útiles
 
 | Comando | Para qué |
 |---|---|
@@ -294,7 +313,7 @@ npm run importar-kml -- --aplicar
 
 ---
 
-## 13. Estructura y decisiones técnicas
+## 14. Estructura y decisiones técnicas
 
 ```
 src/app/            Pantallas (Expo Router)
@@ -323,7 +342,7 @@ kml/                Aquí se arrastra el KML real; kml/ejemplo/ trae el ficticio
 
 ---
 
-## 14. Opcional: app nativa de iPhone (TestFlight)
+## 15. Opcional: app nativa de iPhone (TestFlight)
 
 El mismo código compila como app nativa. Conviene si el personal necesita vibración en cada toque, brillo automático en el censo o avisos más confiables. Requiere cuenta de Apple Developer (99 USD al año) y una cuenta de Expo.
 

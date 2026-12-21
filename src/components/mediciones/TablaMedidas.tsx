@@ -12,7 +12,18 @@ export interface ParCaptura {
   i: Captura;
 }
 
-export function CeldaMedida({ valor, onChange, etiqueta }: { valor: Captura; onChange: (c: Captura) => void; etiqueta: string }) {
+export function CeldaMedida({
+  valor,
+  onChange,
+  etiqueta,
+  digitos = 2,
+}: {
+  valor: Captura;
+  onChange: (c: Captura) => void;
+  etiqueta: string;
+  /** Dígitos de pulgadas: 2 para medidas, 3 para una puntuación total. */
+  digitos?: number;
+}) {
   const invalido = deCaptura(valor) === 'invalido';
   return (
     <View style={estilos.celda}>
@@ -20,7 +31,7 @@ export function CeldaMedida({ valor, onChange, etiqueta }: { valor: Captura; onC
         value={valor.p}
         onChangeText={(p) => onChange({ ...valor, p: p.replace(/\D/g, '') })}
         keyboardType="number-pad"
-        maxLength={2}
+        maxLength={digitos}
         placeholder="0"
         placeholderTextColor={t.borde}
         accessibilityLabel={`${etiqueta}, pulgadas`}
