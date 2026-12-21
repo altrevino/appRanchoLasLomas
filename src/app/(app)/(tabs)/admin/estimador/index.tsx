@@ -31,7 +31,7 @@ export default function Estimaciones() {
     useCallback(() => {
       supabase
         .from('estimaciones')
-        .select('id, folio, titulo, ejemplar_ref, creado_at, estimacion_resultados(id, bruta, incompleta)')
+        .select('id, folio, titulo, ejemplar_ref, creado_at, estimacion_resultados!estimacion_resultados_estimacion_id_fkey(id, bruta, incompleta)')
         .order('folio', { ascending: false })
         .then(({ data, error: e }) => {
           if (e) setError(mensajeDeError(e));

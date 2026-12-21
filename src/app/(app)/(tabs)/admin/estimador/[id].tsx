@@ -467,6 +467,7 @@ export default function EstimacionPantalla() {
               ))}
             </View>
             <Lienzo
+              key={`${foto.id}-${tr.anotacion.marcas.length > 0}`}
               uri={urls[foto.path]}
               ancho={foto.ancho}
               alto={foto.alto}

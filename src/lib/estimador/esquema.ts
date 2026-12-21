@@ -11,18 +11,12 @@ type Estado = 'observado' | 'estimado' | 'no_observable';
 type Lado = 'd' | 'i';
 type Perspectiva = 'frontal' | 'lateral_derecha' | 'lateral_izquierda' | 'oblicua' | 'otra';
 
-export const VERSION_ESQUEMA = 'e1';
-export const VERSION_PROMPT = 'p1';
+export const VERSION_ESQUEMA = 'e3';
+export const VERSION_PROMPT = 'p3';
 
-const punto = {
-  type: 'object',
-  properties: { x: { type: 'number' }, y: { type: 'number' } },
-  required: ['x', 'y'],
-  additionalProperties: false,
-} as const;
-const puntoONulo = { anyOf: [punto, { type: 'null' }] } as const;
-const estado = { type: 'string', enum: ['observado', 'estimado', 'no_observable'] } as const;
-const lado = { type: 'string', enum: ['d', 'i'] } as const;
+// Formato plano: por foto, una sola lista de marcas con un único tipo de objeto.
+// La gramática compilada del esquema estricto tiene un límite de tamaño; objetos
+// anidados distintos y uniones (anyOf/null) lo agotan. Un punto es [x, y].
 const obj = (properties: Record<string, unknown>) => ({
   type: 'object',
   properties,
@@ -30,8 +24,7 @@ const obj = (properties: Record<string, unknown>) => ({
   additionalProperties: false,
 });
 
-const referenciaPunto = obj({ punto: puntoONulo, estado });
-const referenciaOreja = obj({ base: puntoONulo, punta: puntoONulo, estado });
+export const TIPOS_IA = ['viga', 'punta_tipica', 'punta_atipica', 'h', 'abertura', 'ojo', 'oreja', 'base_asta'] as const;
 
 export const ESQUEMA_RESPUESTA = obj({
   fotos: {
@@ -40,39 +33,18 @@ export const ESQUEMA_RESPUESTA = obj({
       indice: { type: 'integer' },
       perspectiva: { type: 'string', enum: ['frontal', 'lateral_derecha', 'lateral_izquierda', 'oblicua', 'otra'] },
       confianza_perspectiva: { type: 'number' },
-      referencias: obj({
-        ojo_derecho: referenciaPunto,
-        ojo_izquierdo: referenciaPunto,
-        oreja_derecha: referenciaOreja,
-        oreja_izquierda: referenciaOreja,
-        base_asta_derecha: referenciaPunto,
-        base_asta_izquierda: referenciaPunto,
-      }),
-      astas: {
+      marcas: {
         type: 'array',
         items: obj({
-          lado,
-          viga: obj({ puntos: { type: 'array', items: punto }, estado, confianza: { type: 'number' } }),
-          puntas: {
-            type: 'array',
-            items: obj({
-              clasificacion: { type: 'string', enum: ['tipica', 'atipica'] },
-              g: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
-              base: puntoONulo,
-              curva: { type: 'array', items: punto },
-              punta: puntoONulo,
-              estado,
-              confianza: { type: 'number' },
-              nota: { type: 'string' },
-            }),
-          },
-          circunferencias: {
-            type: 'array',
-            items: obj({ h: { type: 'integer' }, borde_a: puntoONulo, borde_b: puntoONulo, estado }),
-          },
+          tipo: { type: 'string', enum: [...TIPOS_IA] },
+          lado: { type: 'string', enum: ['d', 'i', 'n'] },
+          indice: { type: 'integer' },
+          estado: { type: 'string', enum: ['observado', 'estimado', 'no_observable'] },
+          confianza: { type: 'number' },
+          puntos: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+          nota: { type: 'string' },
         }),
       },
-      abertura: obj({ a: puntoONulo, b: puntoONulo, estado }),
       notas: { type: 'string' },
     }),
   },
@@ -91,6 +63,7 @@ All photos show the same animal. Most are trophy photos with the hunter holding 
 
 Coordinates
 - Give absolute pixel coordinates in each image as given to you: origin at the top-left corner, x to the right, y down. Each photo's width and height in pixels is stated before it.
+- Every point is an array [x, y] of two numbers.
 - Left and right always mean the DEER's own left and right, never the viewer's. In a frontal view the deer's right antler appears on the viewer's left.
 
 Perspective of each photo
@@ -102,19 +75,28 @@ Anatomical references
 Antler components (for each visible antler side)
 - Main beam: points that follow the OUTER curve of the beam from the lower edge of the burr to the beam tip, in order. Use 6 to 20 points, denser where the beam bends. The beam tip is not a G point.
 - Typical points G1, G2, G3...: points that grow from the top of the main beam in the normal pattern, numbered in order from the base outward (G1 is the brow tine). For each give its base (where it leaves the top edge of the beam), optional intermediate points along its curve, and its tip.
-- Abnormal (atypical) points: any point that does not fit the typical pattern: points that grow from the side or bottom of the beam, from another point (forks), drop tines, kickers, stickers, or extra points out of the normal sequence. Give base, curve and tip like typical points, with g = null. Look for them carefully: missing abnormal points is the most common error in this ranch's past estimates. A projection counts as a point only if it is at least about one inch long and longer than its width at the base; report doubtful ones with estado "estimado" and explain in nota.
+- Abnormal (atypical) points: any point that does not fit the typical pattern: points that grow from the side or bottom of the beam, from another point (forks), drop tines, kickers, stickers, or extra points out of the normal sequence. Report them as punta_atipica, with base, curve and tip like typical points. Look for them carefully: missing abnormal points is the most common error in this ranch's past estimates. A projection counts as a point only if it is at least about one inch long and longer than its width at the base; report doubtful ones with estado "estimado" and explain in nota.
 - When it is unclear whether a point is a typical G4/G5 or an abnormal point, explain the doubt in nota and lower confianza.
 - Circumferences: H1 at the smallest place between the burr and G1; H2 between G1 and G2; H3 between G2 and G3; H4 between G3 and G4 (if there is no G4, halfway between G3 and the beam tip). Mark the two opposite edges of the beam at that place, across the beam (apparent width).
 - Inside spread: the widest inside distance between the two main beams. Mark one point on the inner edge of each beam. Only meaningful in frontal or near-frontal views; otherwise estado "no_observable".
 
 Visibility rules (critical)
-- observado: fully visible. estimado: partly hidden, blurred or ambiguous; give your best coordinates. no_observable: not visible (hidden by a hand, the other antler, the head, the frame edge). For no_observable set coordinates to null and give no points. Never invent the position of something you cannot see.
+- observado: fully visible. estimado: partly hidden, blurred or ambiguous; give your best coordinates. no_observable: not visible (hidden by a hand, the other antler, the head, the frame edge). For no_observable give an empty puntos list. Never invent the position of something you cannot see. Never invent the position of something you cannot see.
 - Do not confuse fingers, hands, rifles, branches or the background with antler points.
 
-Output
+Output format: for each photo, one flat list "marcas". Each marca has tipo, lado ("d" deer's right, "i" deer's left, "n" for abertura), indice, estado, confianza (0 to 1), puntos and nota.
+- ojo: one point (eye center). indice 0.
+- oreja: two points, base then tip. indice 0.
+- base_asta: one point (burr center). indice 0.
+- viga: main beam points, burr to tip, in order. indice 0.
+- punta_tipica: typical point; indice = its G number (1 for G1...). Points: base, optional intermediate curve points, tip.
+- punta_atipica: abnormal point; indice = 1, 2, 3... per side. Same points as a typical point.
+- h: circumference; indice 1 to 4 (H1...H4). Two points: the two opposite edges across the beam.
+- abertura: inside spread; lado "n", indice 0. Two points: inner edge of each beam.
+- Report every expected element of each photo (both eyes, both ears, both burrs, both beams, H1 to H4 on each side, the inside spread, every point), using estado no_observable with empty puntos when it is not visible.
 - One entry per photo in "fotos", with indice matching the photo number (1, 2, 3...).
 - In "conteo", give your best count of points per side for the whole animal (typical plus abnormal, counting the beam tip as one point, as on a score sheet), and the number of abnormal points per side.
-- In "notas" and "advertencias" write short sentences in Spanish.`;
+- In "nota", "notas" and "advertencias" write short sentences in Spanish.`;
 
 // ---------- Respuesta → marcas ----------
 
@@ -161,6 +143,140 @@ export interface RespuestaIA {
 }
 
 const PERSPECTIVAS_VALIDAS = new Set(['frontal', 'lateral_derecha', 'lateral_izquierda', 'oblicua', 'otra']);
+
+type Crudo = Record<string, unknown>;
+const aPunto = (v: unknown): PN => {
+  if (Array.isArray(v)) return v.length >= 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? { x: v[0], y: v[1] } : null;
+  if (v && typeof v === 'object' && Number.isFinite((v as Crudo).x) && Number.isFinite((v as Crudo).y)) return { x: (v as PuntoIA).x, y: (v as PuntoIA).y };
+  return null;
+};
+const aPuntos = (v: unknown): PuntoIA[] => (Array.isArray(v) ? v.map(aPunto).filter((p): p is PuntoIA => !!p) : []);
+
+/**
+ * Pasa la respuesta del modelo (puntos como [x, y], g = 0 en atípicas) a la forma
+ * interna (puntos {x, y} o null, g null en atípicas) y la valida. Acepta también
+ * la forma interna, así que es idempotente.
+ */
+export function normalizarRespuesta(x: unknown): RespuestaIA {
+  const r = x as Crudo;
+  if (!r || !Array.isArray(r.fotos)) throw new Error('Respuesta de IA incompleta');
+  const fotos = (r.fotos as Crudo[]).map((f0) => {
+    const f = Array.isArray(f0.marcas) ? desdePlano(f0) : f0;
+    const ref = (f.referencias ?? {}) as Record<string, Crudo>;
+    const rp = (k: string) => ({ punto: aPunto(ref[k]?.punto), estado: ref[k]?.estado as Estado });
+    const ro = (k: string) => ({ base: aPunto(ref[k]?.base), punta: aPunto(ref[k]?.punta), estado: ref[k]?.estado as Estado });
+    const ab = (f.abertura ?? {}) as Crudo;
+    return {
+      ...f,
+      referencias: {
+        ojo_derecho: rp('ojo_derecho'),
+        ojo_izquierdo: rp('ojo_izquierdo'),
+        oreja_derecha: ro('oreja_derecha'),
+        oreja_izquierda: ro('oreja_izquierda'),
+        base_asta_derecha: rp('base_asta_derecha'),
+        base_asta_izquierda: rp('base_asta_izquierda'),
+      },
+      astas: Array.isArray(f.astas)
+        ? (f.astas as Crudo[]).map((a) => {
+            const viga = (a.viga ?? {}) as Crudo;
+            return {
+              ...a,
+              viga: { ...viga, puntos: aPuntos(viga.puntos) },
+              puntas: Array.isArray(a.puntas)
+                ? (a.puntas as Crudo[]).map((p) => ({
+                    ...p,
+                    g: Number.isInteger(p.g) && (p.g as number) > 0 ? p.g : null,
+                    base: aPunto(p.base),
+                    curva: aPuntos(p.curva),
+                    punta: aPunto(p.punta),
+                  }))
+                : [],
+              circunferencias: Array.isArray(a.circunferencias)
+                ? (a.circunferencias as Crudo[]).map((h) => ({ ...h, borde_a: aPunto(h.borde_a), borde_b: aPunto(h.borde_b) }))
+                : [],
+            };
+          })
+        : f.astas,
+      abertura: { a: aPunto(ab.a), b: aPunto(ab.b), estado: ab.estado as Estado },
+    };
+  });
+  return validarRespuesta({ ...r, fotos });
+}
+
+interface MarcaPlana {
+  tipo: string;
+  lado: string;
+  indice: number;
+  estado: Estado;
+  confianza: number;
+  puntos: unknown[];
+  nota: string;
+}
+
+/** Formato plano (e3) → estructura por foto (referencias, astas, abertura). */
+function desdePlano(f: Crudo): Crudo {
+  const marcas = (f.marcas as MarcaPlana[]).filter((m) => m && typeof m === 'object');
+  const ps = (m?: MarcaPlana) => (m ? aPuntos(m.puntos) : []);
+  const una = (tipo: string, lado: string) => marcas.find((m) => m.tipo === tipo && m.lado === lado);
+  const ref = (tipo: string, lado: string) => {
+    const m = una(tipo, lado);
+    return { punto: ps(m)[0] ?? null, estado: m?.estado ?? 'no_observable' };
+  };
+  const oreja = (lado: string) => {
+    const m = una('oreja', lado);
+    const p = ps(m);
+    return { base: p.length >= 2 ? p[0] : null, punta: p.length >= 2 ? p[p.length - 1] : null, estado: m?.estado ?? 'no_observable' };
+  };
+  const astas = (['d', 'i'] as const)
+    .filter((lado) => marcas.some((m) => m.lado === lado && ['viga', 'punta_tipica', 'punta_atipica', 'h'].includes(m.tipo)))
+    .map((lado) => {
+      const viga = una('viga', lado);
+      return {
+        lado,
+        viga: { puntos: ps(viga), estado: viga?.estado ?? 'no_observable', confianza: viga?.confianza ?? 0 },
+        puntas: marcas
+          .filter((m) => m.lado === lado && (m.tipo === 'punta_tipica' || m.tipo === 'punta_atipica'))
+          .map((m) => {
+            const p = ps(m);
+            const ok = p.length >= 2;
+            return {
+              clasificacion: m.tipo === 'punta_tipica' ? 'tipica' : 'atipica',
+              g: m.tipo === 'punta_tipica' ? m.indice : null,
+              base: ok ? p[0] : null,
+              curva: ok ? p.slice(1, -1) : [],
+              punta: ok ? p[p.length - 1] : null,
+              estado: m.estado,
+              confianza: m.confianza,
+              nota: m.nota ?? '',
+            };
+          }),
+        circunferencias: marcas
+          .filter((m) => m.lado === lado && m.tipo === 'h')
+          .map((m) => {
+            const p = ps(m);
+            return { h: m.indice, borde_a: p.length >= 2 ? p[0] : null, borde_b: p.length >= 2 ? p[1] : null, estado: m.estado };
+          }),
+      };
+    });
+  const ab = marcas.find((m) => m.tipo === 'abertura');
+  const pa = ps(ab);
+  return {
+    indice: f.indice,
+    perspectiva: f.perspectiva,
+    confianza_perspectiva: f.confianza_perspectiva,
+    referencias: {
+      ojo_derecho: ref('ojo', 'd'),
+      ojo_izquierdo: ref('ojo', 'i'),
+      oreja_derecha: oreja('d'),
+      oreja_izquierda: oreja('i'),
+      base_asta_derecha: ref('base_asta', 'd'),
+      base_asta_izquierda: ref('base_asta', 'i'),
+    },
+    astas,
+    abertura: { a: pa.length >= 2 ? pa[0] : null, b: pa.length >= 2 ? pa[1] : null, estado: ab?.estado ?? 'no_observable' },
+    notas: f.notas ?? '',
+  };
+}
 
 /** Revisa la forma mínima de la respuesta (el esquema ya la garantiza en la API). Lanza si no sirve. */
 export function validarRespuesta(x: unknown): RespuestaIA {

@@ -7,7 +7,7 @@
 // El análisis puede tardar más que el tiempo de espera del proxy, así que la
 // respuesta se transmite: espacios cada 10 s y al final el JSON.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { ESQUEMA_RESPUESTA, INSTRUCCIONES, validarRespuesta, VERSION_ESQUEMA, VERSION_PROMPT } from '../../../src/lib/estimador/esquema.ts';
+import { ESQUEMA_RESPUESTA, INSTRUCCIONES, normalizarRespuesta, VERSION_ESQUEMA, VERSION_PROMPT } from '../../../src/lib/estimador/esquema.ts';
 import { ErrorProveedor, type Imagen, proveedor } from './proveedores.ts';
 
 const cors = {
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
       try {
         const r = await prov.analizar({ instrucciones: INSTRUCCIONES, esquema: ESQUEMA_RESPUESTA, imagenes, esfuerzo });
         salida = {
-          respuesta: validarRespuesta(r.json),
+          respuesta: normalizarRespuesta(r.json),
           meta: {
             proveedor: prov.nombre,
             modelo: prov.modelo,
@@ -82,7 +82,12 @@ Deno.serve(async (req) => {
           },
         };
       } catch (e) {
-        salida = { error: e instanceof Error ? e.message : String(e), codigo: e instanceof ErrorProveedor ? e.codigo : 'otro', duracion_ms: Date.now() - inicio };
+        salida = {
+          error: e instanceof Error ? e.message : String(e),
+          codigo: e instanceof ErrorProveedor ? e.codigo : 'otro',
+          duracion_ms: Date.now() - inicio,
+          meta: { proveedor: prov.nombre, modelo: prov.modelo, version_prompt: VERSION_PROMPT, version_esquema: VERSION_ESQUEMA, esfuerzo, duracion_ms: Date.now() - inicio },
+        };
       } finally {
         clearInterval(latido);
       }
