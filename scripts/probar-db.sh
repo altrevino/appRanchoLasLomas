@@ -18,3 +18,4 @@ psql -tA -d $DB -f supabase/tests/bitacora_invitados.test.sql 2>&1 | grep -v -e 
 psql -tA -d $DB -f supabase/tests/mediciones.test.sql 2>&1 | grep -v -e "^$" -e "_kml_esp" | sed "s/^psql:[^:]*:[0-9]*: //; s/^NOTICE:  //"
 psql -tA -d $DB -f supabase/tests/fichas_salida.test.sql 2>&1 | grep -v -e "^$" -e "_kml_esp" | sed "s/^psql:[^:]*:[0-9]*: //; s/^NOTICE:  //"
 psql -tA -d $DB -f supabase/tests/reservaciones.test.sql 2>&1 | grep -v -e "^$" -e "_kml_esp" | sed "s/^psql:[^:]*:[0-9]*: //; s/^NOTICE:  //"
+psql -tA -d $DB -f supabase/tests/borrar_usuario.test.sql 2>&1 | grep -v -e "^$" -e "_kml_esp" | sed "s/^psql:[^:]*:[0-9]*: //; s/^NOTICE:  //"

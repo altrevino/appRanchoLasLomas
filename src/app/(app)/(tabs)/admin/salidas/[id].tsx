@@ -9,9 +9,10 @@
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { fechaAIso } from '../../../../../components/bitacora/Trofeo';
 import { Aviso, Boton, Campo, Chip, Encabezado, Etiqueta, Filete, Opcion, Titulo } from '../../../../../components/consulta';
+import { Agregar, Cargos, numeroCaptura, type CargoCaptura } from '../../../../../components/cuenta/Cargos';
 import { DesgloseCuenta, ResumenCuenta } from '../../../../../components/cuenta/Cuenta';
 import { PagosExpediente } from '../../../../../components/cuenta/Pagos';
 import { CeldaMedida } from '../../../../../components/mediciones/TablaMedidas';
@@ -68,11 +69,6 @@ interface AnimalCaptura {
   objetivo: number | null;
   estado: EstadoAnimal;
 }
-interface CargoCaptura {
-  concepto: string;
-  monto: string;
-  moneda: Moneda;
-}
 interface ServicioCaptura {
   nombre: string;
   precio: number;
@@ -85,12 +81,7 @@ const hoyIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
 };
-/** "1,234.50" → 1234.5; vacío → 0; inválido → NaN */
-const numero = (s: string) => {
-  const limpio = s.replace(/[,$\s]/g, '');
-  return limpio ? Number(limpio) : 0;
-};
-const MONEDAS: Moneda[] = ['USD', 'MXN'];
+const numero = numeroCaptura;
 
 export default function EditarSalida() {
   const { id: idRuta } = useLocalSearchParams<{ id: string }>();
@@ -418,6 +409,11 @@ export default function EditarSalida() {
             {folioReservacion ? <Chip>{`Reservación ${folioReservacion}`}</Chip> : <Chip>Sin reservación</Chip>}
           </View>
         ) : null}
+        {cargada?.reservacion_id ? (
+          <Boton variante="secundario" onPress={() => router.push({ pathname: '/admin/reservaciones/[id]', params: { id: cargada.reservacion_id! } })}>
+            Ver reservación
+          </Boton>
+        ) : null}
         {finalizada ? <Aviso tono="exito">Ficha finalizada: ya no se modifica.</Aviso> : null}
 
         <Campo etiqueta="Cazador" value={cazador} onChangeText={(v) => (setCazador(v), tocar())} maxLength={80} editable={!finalizada} />
@@ -712,57 +708,6 @@ export default function EditarSalida() {
         ) : null}
       </ScrollView>
     </View>
-  );
-}
-
-function Cargos({
-  lista,
-  cambiar,
-  placeholder,
-  nombre,
-  bloqueado,
-}: {
-  lista: CargoCaptura[];
-  cambiar: (l: CargoCaptura[]) => void;
-  placeholder: string;
-  nombre: string;
-  bloqueado: boolean;
-}) {
-  const editar = (i: number, c: Partial<CargoCaptura>) => cambiar(lista.map((x, j) => (j === i ? { ...x, ...c } : x)));
-  return (
-    <>
-      {lista.map((o, i) => (
-        <View key={i} style={estilos.tarjeta}>
-          <Campo etiqueta="Concepto" value={o.concepto} onChangeText={(v) => editar(i, { concepto: v })} placeholder={placeholder} maxLength={80} editable={!bloqueado} />
-          <View style={estilos.dos}>
-            <View style={{ flex: 1 }}>
-              <Campo etiqueta="Monto" value={o.monto} onChangeText={(v) => editar(i, { monto: v })} keyboardType="decimal-pad" editable={!bloqueado} />
-            </View>
-            <View style={[estilos.opciones, { alignItems: 'flex-end' }]}>
-              {MONEDAS.map((m) => (
-                <Opcion key={m} activa={o.moneda === m} onPress={() => !bloqueado && editar(i, { moneda: m })}>
-                  {m}
-                </Opcion>
-              ))}
-            </View>
-          </View>
-          {bloqueado ? null : (
-            <Text onPress={() => cambiar(lista.filter((_, j) => j !== i))} accessibilityRole="button" style={[tipografia.secundario, { color: t.error, fontWeight: '600' }]}>
-              {`Quitar ${nombre}`}
-            </Text>
-          )}
-        </View>
-      ))}
-      {bloqueado ? null : <Agregar onPress={() => cambiar([...lista, { concepto: '', monto: '', moneda: 'MXN' }])}>{`Agregar ${nombre}`}</Agregar>}
-    </>
-  );
-}
-
-function Agregar({ children, onPress }: { children: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingVertical: espacio.s }} hitSlop={6}>
-      <Text style={[tipografia.cuerpo, { color: t.primario, fontWeight: '600' }]}>{`+ ${children}`}</Text>
-    </Pressable>
   );
 }
 

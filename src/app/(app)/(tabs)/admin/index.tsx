@@ -13,8 +13,9 @@ export default function Admin() {
       <ScrollView contentContainerStyle={estilos.contenido}>
         <Titulo>Administración</Titulo>
         <View style={estilos.lista}>
-          <Fila titulo="Fichas de salida" detalle="Cuenta del cazador en dólares y pesos, con PDF" onPress={() => router.push('/admin/salidas')} />
-          <Fila titulo="Tarifas" detalle="Cuotas diarias y precios por animal" onPress={() => router.push('/admin/tarifas')} />
+          <Fila titulo="Reservaciones" detalle="Calendario, pagos, enlace y firma del cliente" onPress={() => router.push('/admin/reservaciones')} />
+          <Fila titulo="Fichas de salida" detalle="Cuenta definitiva en dólares y pesos, con PDF" onPress={() => router.push('/admin/salidas')} />
+          <Fila titulo="Tarifas" detalle="Estancia, venado, especies y servicios" onPress={() => router.push('/admin/tarifas')} />
           <Fila titulo="Mediciones de trofeo" detalle="Puntuación Boone and Crockett y PDF para el cliente" onPress={() => router.push('/admin/mediciones')} />
           <Fila titulo="Invitados y códigos" detalle="Generar código o QR, ver y revocar accesos" onPress={() => router.push('/admin/codigos')} />
           <Fila titulo="Personal" detalle="Agregar personas, rol, contraseña, desactivar" onPress={() => router.push('/admin/personal')} />
