@@ -13,3 +13,7 @@
   Permissions-Policy: geolocation=(self), camera=(self)
 /precache.json
   Cache-Control: no-cache
+/reservacion
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store

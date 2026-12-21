@@ -16,6 +16,7 @@ export default function Admin() {
           <Fila titulo="Reservaciones" detalle="Calendario, pagos, enlace y firma del cliente" onPress={() => router.push('/admin/reservaciones')} />
           <Fila titulo="Fichas de salida" detalle="Cuenta definitiva en dólares y pesos, con PDF" onPress={() => router.push('/admin/salidas')} />
           <Fila titulo="Tarifas" detalle="Estancia, venado, especies y servicios" onPress={() => router.push('/admin/tarifas')} />
+          <Fila titulo="Documentos legales" detalle="Términos y condiciones y aviso de privacidad" onPress={() => router.push('/admin/legales')} />
           <Fila titulo="Mediciones de trofeo" detalle="Puntuación Boone and Crockett y PDF para el cliente" onPress={() => router.push('/admin/mediciones')} />
           <Fila titulo="Invitados y códigos" detalle="Generar código o QR, ver y revocar accesos" onPress={() => router.push('/admin/codigos')} />
           <Fila titulo="Personal" detalle="Agregar personas, rol, contraseña, desactivar" onPress={() => router.push('/admin/personal')} />

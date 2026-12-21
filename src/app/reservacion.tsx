@@ -1,0 +1,309 @@
+/**
+ * Portal privado del cliente: /reservacion#<token>. Sin cuenta ni inicio de
+ * sesión. Solo consulta, firma y descarga; no modifica nada de la reservación.
+ */
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Aviso, Boton, Campo, Chip, Etiqueta, Filete, Titulo } from '../components/consulta';
+import { DesgloseCuenta, ResumenCuenta } from '../components/cuenta/Cuenta';
+import { LogoCompleto } from '../components/logo';
+import { RecuadroFirma } from '../components/reservaciones/RecuadroFirma';
+import { dinero, type Cuenta } from '../lib/cuenta/motor';
+import { fechaHoraMx, fechaLarga, TEXTO_FIRMADO, validarTrazos, type Trazos } from '../lib/reservaciones/confirmacion';
+import { descargarConfirmacion, firmarPortal, tokenDeEnlace, verPortal, type VistaPortal } from '../lib/reservaciones/portal';
+import { borde, espacio, radio, temas, tipografia } from '../theme';
+
+const t = temas.consulta;
+
+/** Que los buscadores no indexen la página y que el enlace no se filtre como referer. */
+function useSinIndexar() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const metas = [
+      ['robots', 'noindex, nofollow, noarchive'],
+      ['referrer', 'no-referrer'],
+    ].map(([name, content]) => {
+      const m = document.createElement('meta');
+      m.name = name;
+      m.content = content;
+      document.head.appendChild(m);
+      return m;
+    });
+    const titulo = document.title;
+    document.title = 'Confirmación de reservación · Rancho Las Lomas';
+    return () => {
+      metas.forEach((m) => m.remove());
+      document.title = titulo;
+    };
+  }, []);
+}
+
+function Casilla({ marcada, onPress, children }: { marcada: boolean; onPress: () => void; children: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: marcada }} style={estilos.casilla}>
+      <View style={[estilos.caja, marcada && { backgroundColor: t.primario, borderColor: t.primario }]}>
+        {marcada ? <Text style={{ color: t.textoSobrePrimario, fontWeight: '700' }}>✓</Text> : null}
+      </View>
+      <Text style={[tipografia.cuerpo, { color: t.texto, flex: 1 }]}>{children}</Text>
+    </Pressable>
+  );
+}
+
+function Dato({ k, v }: { k: string; v: string }) {
+  return (
+    <View style={estilos.dato}>
+      <Text style={[tipografia.secundario, { color: t.textoSecundario, width: 104 }]}>{k}</Text>
+      <Text style={[tipografia.cuerpoFuerte, { color: t.texto, flex: 1 }]}>{v}</Text>
+    </View>
+  );
+}
+
+function Parrafos({ texto, tamano = 'cuerpo' }: { texto: string; tamano?: 'cuerpo' | 'secundario' }) {
+  return (
+    <View style={{ gap: espacio.s }}>
+      {texto
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((p, i) => {
+          const encabezado = p.length < 70 && !/[.:;]$/.test(p);
+          return (
+            <Text
+              key={i}
+              style={[encabezado ? tipografia.cuerpoFuerte : tipografia[tamano], { color: encabezado ? t.titulo : t.texto }, encabezado && { marginTop: espacio.s }]}
+              accessibilityRole={encabezado ? 'header' : undefined}
+            >
+              {p}
+            </Text>
+          );
+        })}
+    </View>
+  );
+}
+
+export default function PortalReservacion() {
+  useSinIndexar();
+  const [token] = useState(tokenDeEnlace);
+  const [vista, setVista] = useState<VistaPortal | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(token ? null : 'Este enlace no es válido o fue revocado. Pide uno nuevo a Rancho Las Lomas.');
+  const [nombre, setNombre] = useState('');
+  const [acepto, setAcepto] = useState(false);
+  const [consiento, setConsiento] = useState(false);
+  const [trazos, setTrazos] = useState<Trazos | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState<'firmar' | 'pdf' | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    verPortal(token)
+      .then((v) => {
+        setVista(v);
+        setNombre(v.datos.cazador);
+      })
+      .catch((e) => setErrorCarga((e as Error).message));
+  }, [token]);
+
+  if (errorCarga || !vista || !token) {
+    return (
+      <SafeAreaView style={estilos.raiz}>
+        <View style={[estilos.contenido, { alignItems: 'center', paddingTop: espacio.xxxl }]}>
+          <LogoCompleto ancho={150} />
+          {errorCarga ? <Aviso>{errorCarga}</Aviso> : <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>Cargando…</Text>}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const d = vista.datos;
+  const cuenta: Cuenta = { lineas: d.lineas, total: d.total, pagado: d.pagado, saldo: d.saldo, aplicados: [] };
+  const adicionales = d.lineas.filter((l) => l.grupo === 'servicio');
+  const motivoFirma = validarTrazos(trazos);
+  const puedeFirmar = nombre.trim().length >= 3 && acepto && consiento && !motivoFirma;
+
+  async function firmar() {
+    setError(null);
+    if (nombre.trim().length < 3) return setError('Escribe tu nombre completo.');
+    if (!acepto || !consiento) return setError('Marca las dos casillas para firmar.');
+    if (motivoFirma) return setError(motivoFirma);
+    setOcupado('firmar');
+    try {
+      const r = await firmarPortal(token!, nombre.trim(), trazos!);
+      setVista((v) => (v ? { ...v, firma: r.firma, motivo_sin_firma: null } : v));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+  async function pdf() {
+    setError(null);
+    setOcupado('pdf');
+    try {
+      await descargarConfirmacion({ token: token! });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  const personas = [
+    `${d.cazadores} ${d.cazadores === 1 ? 'cazador' : 'cazadores'}`,
+    `${d.acompanantes} ${d.acompanantes === 1 ? 'acompañante' : 'acompañantes'}`,
+    ...(d.ninos ? [`${d.ninos} ${d.ninos === 1 ? 'niño' : 'niños'}`] : []),
+  ].join(' · ');
+
+  return (
+    <SafeAreaView style={estilos.raiz} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={estilos.contenido} keyboardShouldPersistTaps="handled">
+        <View style={{ alignItems: 'center', gap: espacio.m }}>
+          <LogoCompleto ancho={140} />
+          <Titulo nivel={1} centrado>
+            Confirmación de reservación
+          </Titulo>
+          <Text style={[tipografia.cuerpoFuerte, { color: t.acentoTexto }]}>{d.folio}</Text>
+          <Text style={[tipografia.titulo2, { color: t.texto, textAlign: 'center' }]}>{d.cazador}</Text>
+          <View style={{ flexDirection: 'row', gap: espacio.s, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Chip>{d.estatus}</Chip>
+            <Chip tono={vista.firma ? 'exito' : 'alerta'}>{vista.firma ? 'Firmado' : 'Firma pendiente'}</Chip>
+          </View>
+        </View>
+
+        <Filete />
+        <Titulo nivel={2}>Detalles de la cacería</Titulo>
+        <View style={estilos.tarjeta}>
+          <Dato k="Llegada" v={fechaLarga(d.llegada)} />
+          <Dato k="Salida" v={fechaLarga(d.salida)} />
+          <Dato k="Estancia" v={`${d.dias} días, ${d.noches} ${d.noches === 1 ? 'noche' : 'noches'}`} />
+          <Dato k="Personas" v={personas} />
+        </View>
+        {d.especies.length ? (
+          <View style={estilos.tarjeta}>
+            <Etiqueta>Especies contratadas</Etiqueta>
+            {d.especies.map((e, i) => (
+              <View key={i} style={estilos.dato}>
+                <Text style={[tipografia.cuerpoFuerte, { color: t.texto, flex: 1 }]}>{`${e.nombre}${e.cantidad > 1 ? ` × ${e.cantidad}` : ''}`}</Text>
+                {e.objetivo ? <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{`Objetivo ${e.objetivo}`}</Text> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        <Titulo nivel={2}>Servicios</Titulo>
+        <View style={estilos.tarjeta}>
+          <Etiqueta>Incluidos en la estancia</Etiqueta>
+          {d.servicios_incluidos.map((s) => (
+            <Text key={s} style={[tipografia.cuerpo, { color: t.texto }]}>{`• ${s.replace(/\.$/, '')}`}</Text>
+          ))}
+        </View>
+        <View style={estilos.tarjeta}>
+          <Etiqueta>Adicionales contratados (con costo)</Etiqueta>
+          {adicionales.length ? (
+            adicionales.map((l, i) => (
+              <View key={i} style={estilos.dato}>
+                <Text style={[tipografia.cuerpo, { color: t.texto, flex: 1 }]}>{`${l.concepto}${l.cantidad > 1 ? ` × ${l.cantidad}` : ''}`}</Text>
+                <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>{dinero(l.importe, l.moneda)}</Text>
+              </View>
+            ))
+          ) : (
+            <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>Ninguno.</Text>
+          )}
+        </View>
+
+        <Filete />
+        <Titulo nivel={2}>Costos informativos</Titulo>
+        <DesgloseCuenta cuenta={cuenta} />
+        <ResumenCuenta cuenta={cuenta} titulo="Estimado" etiquetaPagado="Anticipos y pagos" etiquetaSaldo="Saldo estimado" />
+        {d.pagos.length ? (
+          <View style={estilos.tarjeta}>
+            <Etiqueta>Pagos recibidos</Etiqueta>
+            {d.pagos.map((p, i) => (
+              <View key={i} style={estilos.dato}>
+                <Text style={[tipografia.cuerpo, { color: t.texto, flex: 1 }]}>{`${p.fecha.slice(8, 10)}/${p.fecha.slice(5, 7)}/${p.fecha.slice(0, 4)} · ${p.concepto}`}</Text>
+                <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>
+                  {dinero(p.importe, p.moneda)}
+                  {p.moneda !== p.aplica_a ? ` (abona ${dinero(p.aplicado, p.aplica_a)})` : ''}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+          {`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los saldos en dólares y en pesos son independientes.`}
+        </Text>
+        {d.aclaraciones.map((a) => (
+          <Text key={a} style={[tipografia.secundario, { color: t.textoSecundario }]}>{`«${a}»`}</Text>
+        ))}
+
+        <Filete />
+        <Titulo nivel={2}>Términos y condiciones</Titulo>
+        <View style={estilos.tarjeta}>
+          <Parrafos texto={vista.terminos} />
+        </View>
+        {vista.privacidad ? (
+          <>
+            <Titulo nivel={2}>Aviso de privacidad</Titulo>
+            <View style={estilos.tarjeta}>
+              <Parrafos texto={vista.privacidad} tamano="secundario" />
+            </View>
+          </>
+        ) : null}
+
+        <Filete />
+        <Titulo nivel={2}>Firma electrónica</Titulo>
+        {vista.firma ? (
+          <View style={[estilos.tarjeta, { borderColor: t.exito }]}>
+            <Text style={[tipografia.cuerpoFuerte, { color: t.exito }]}>{TEXTO_FIRMADO}</Text>
+            <Text style={[tipografia.cuerpo, { color: t.texto }]}>{vista.firma.nombre}</Text>
+            <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{`Firmado el ${fechaHoraMx(vista.firma.firmado_at)}`}</Text>
+            <Text style={[tipografia.secundario, { color: t.textoSecundario }]} selectable>{`Documento ${vista.firma.documento_id}`}</Text>
+          </View>
+        ) : vista.motivo_sin_firma ? (
+          <Aviso tono="alerta">{vista.motivo_sin_firma}</Aviso>
+        ) : (
+          <View style={{ gap: espacio.m }}>
+            <Campo etiqueta="Nombre completo del firmante" value={nombre} onChangeText={setNombre} autoComplete="name" maxLength={80} />
+            <Casilla marcada={acepto} onPress={() => setAcepto((x) => !x)}>
+              {vista.textos.acepto}
+            </Casilla>
+            <Casilla marcada={consiento} onPress={() => setConsiento((x) => !x)}>
+              {vista.textos.consiento}
+            </Casilla>
+            <RecuadroFirma onCambio={setTrazos} deshabilitado={ocupado === 'firmar'} />
+            <Boton onPress={firmar} deshabilitado={!puedeFirmar} cargando={ocupado === 'firmar'}>
+              Firmar y aceptar
+            </Boton>
+          </View>
+        )}
+        {error ? <Aviso>{error}</Aviso> : null}
+
+        <Boton variante="secundario" onPress={pdf} cargando={ocupado === 'pdf'}>
+          {vista.firma ? 'Descargar documento firmado (PDF)' : 'Descargar confirmación (PDF)'}
+        </Boton>
+        <Text style={[tipografia.secundario, { color: t.textoSecundario, textAlign: 'center', marginTop: espacio.l }]}>
+          Rancho Las Lomas · Este enlace es personal; no lo compartas.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const estilos = StyleSheet.create({
+  raiz: { flex: 1, backgroundColor: t.fondo },
+  contenido: { padding: espacio.l, paddingBottom: espacio.xxxl, gap: espacio.l, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  tarjeta: { backgroundColor: t.superficie, borderColor: t.borde, borderWidth: borde.fino, borderRadius: radio.m, padding: espacio.l, gap: espacio.s },
+  dato: { flexDirection: 'row', gap: espacio.m, alignItems: 'baseline' },
+  casilla: { flexDirection: 'row', gap: espacio.m, alignItems: 'flex-start', minHeight: 44 },
+  caja: {
+    width: 26,
+    height: 26,
+    borderRadius: radio.s,
+    borderWidth: borde.medio,
+    borderColor: t.acento,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+    backgroundColor: '#FFFFFF',
+  },
+});

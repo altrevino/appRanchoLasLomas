@@ -29,6 +29,7 @@ import {
   type Firma,
   type Reservacion,
 } from '../../../../../lib/reservaciones/datos';
+import { descargarConfirmacion } from '../../../../../lib/reservaciones/portal';
 import { resumenDe } from '../../../../../lib/reservaciones/resumen';
 import { mensajeDeError, supabase } from '../../../../../lib/supabase';
 import { borde, espacio, radio, temas, tipografia } from '../../../../../theme';
@@ -151,6 +152,7 @@ export default function ExpedienteReservacion() {
       const url = await urlDocumento(ruta);
       if (typeof window !== 'undefined' && window.open) window.open(url, '_blank', 'noopener');
     });
+  const confirmacionPdf = () => accion('pdf', () => descargarConfirmacion({ reservacionId: r.id }));
   const borrar = () =>
     accion('borrar', async () => {
       if (!confirmarBorrar) return setConfirmarBorrar(true);
@@ -312,6 +314,10 @@ export default function ExpedienteReservacion() {
             </View>
           </View>
         ))}
+
+        <Boton variante="secundario" onPress={confirmacionPdf} cargando={ocupado === 'pdf'}>
+          {firmas.some((f) => !f.invalidada_at) ? 'Confirmación firmada (PDF)' : 'Confirmación sin firma (PDF)'}
+        </Boton>
 
         <Filete />
         <Titulo nivel={2}>Ficha de Salida</Titulo>

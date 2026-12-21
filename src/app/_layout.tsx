@@ -26,6 +26,8 @@ function Rutas() {
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: temas.consulta.fondo } }}>
       <Stack.Screen name="index" />
+      {/* Portal privado del cliente: se entra con el token del enlace, sin sesión. */}
+      <Stack.Screen name="reservacion" />
       <Stack.Protected guard={!perfil}>
         <Stack.Screen name="acceso" />
       </Stack.Protected>
