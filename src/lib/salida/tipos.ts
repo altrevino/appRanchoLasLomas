@@ -1,5 +1,5 @@
 import { supabase } from '../supabase';
-import { folioSalida, type Animal, type Cargo, type Moneda, type Tarifas } from './calculo';
+import { folioSalida, type Animal, type Cargo, type Moneda, type Servicio, type Tarifas } from './calculo';
 
 export { folioSalida };
 
@@ -10,22 +10,43 @@ export interface FichaSalida {
   fecha: string;
   tipo_cambio: number;
   tc_fuente: string | null;
+  reservacion_id: string | null;
+  cazadores: number;
+  /** noches facturables por persona */
   dias_cazador: number;
   invitados: number;
   dias_invitado: number;
+  ninos: number;
+  dias_nino: number;
   animales: Animal[];
+  servicios: Servicio[];
   otros: Cargo[];
+  descuentos: Cargo[];
+  /** anticipo único de las primeras fichas (hoy los pagos van en la tabla pagos) */
   anticipo: number;
   anticipo_moneda: Moneda;
   notas: string | null;
   tarifas: Tarifas;
+  estado: EstadoFicha;
   total_usd: number | null;
   saldo_usd: number | null;
+  total_mxn: number | null;
+  saldo_mxn: number | null;
+  finalizada_at: string | null;
   creado_at: string;
 }
 
+export type EstadoFicha = 'borrador' | 'publicada' | 'finalizada';
+export const NOMBRE_ESTADO_FICHA: Record<EstadoFicha, string> = {
+  borrador: 'Borrador',
+  publicada: 'Publicada al cliente',
+  finalizada: 'Finalizada',
+};
+
 export const nombreArchivoSalida = (folio: number, cazador: string) =>
   `Rancho Las Lomas ${folioSalida(folio)} ${cazador.replace(/[\\/:*?"<>|]/g, '')}.pdf`;
+
+const num = (x: number | null | undefined) => (x == null ? null : Number(x));
 
 /** Los numeric de Postgres llegan como texto. */
 export function normalizarFicha(f: FichaSalida): FichaSalida {
@@ -34,9 +55,18 @@ export function normalizarFicha(f: FichaSalida): FichaSalida {
     tipo_cambio: Number(f.tipo_cambio),
     dias_cazador: Number(f.dias_cazador),
     dias_invitado: Number(f.dias_invitado),
+    cazadores: Number(f.cazadores ?? 1),
+    ninos: Number(f.ninos ?? 0),
+    dias_nino: Number(f.dias_nino ?? 0),
+    servicios: (f.servicios ?? []).map((x) => ({ ...x, precio: Number(x.precio), cantidad: Number(x.cantidad) })),
+    descuentos: (f.descuentos ?? []).map((x) => ({ ...x, monto: Number(x.monto) })),
+    otros: (f.otros ?? []).map((x) => ({ ...x, monto: Number(x.monto) })),
+    estado: f.estado ?? 'borrador',
     anticipo: Number(f.anticipo),
-    total_usd: f.total_usd == null ? null : Number(f.total_usd),
-    saldo_usd: f.saldo_usd == null ? null : Number(f.saldo_usd),
+    total_usd: num(f.total_usd),
+    saldo_usd: num(f.saldo_usd),
+    total_mxn: num(f.total_mxn),
+    saldo_mxn: num(f.saldo_mxn),
   };
 }
 

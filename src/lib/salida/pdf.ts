@@ -3,22 +3,29 @@
  * Se genera en el teléfono con jsPDF; logotipo y fuente salen de /pdf/.
  */
 import { jsPDF } from 'jspdf';
-import { formato } from '../mediciones/calculo';
-import { calcularCuenta, desgloseVenado, dinero, folioSalida, nombreEspecie, precioVenado, type Animal, type Cargo, type Moneda, type Tarifas } from './calculo';
+import { aPagoCuenta, nombreConcepto, type Pago } from '../cuenta/pagos';
+import { cuentaDeFicha, dinero, folioSalida, type Animal, type Cargo, type Linea, type Moneda, type Servicio, type Tarifas } from './calculo';
 
 export interface DatosPdfSalida {
   folio: number;
+  folioReservacion?: string | null;
   cazador: string;
   fecha: string;
   tipo_cambio: number;
   tc_fuente: string | null;
+  cazadores: number;
   dias_cazador: number;
   invitados: number;
   dias_invitado: number;
+  ninos: number;
+  dias_nino: number;
   animales: (Animal & { folioMedicion?: string | null })[];
+  servicios: Servicio[];
   otros: Cargo[];
+  descuentos: Cargo[];
   anticipo: number;
   anticipo_moneda: Moneda;
+  pagos: Pago[];
   notas: string | null;
   tarifas: Tarifas;
 }
@@ -59,14 +66,14 @@ const fechaLarga = (iso: string) => {
   const d = new Date(iso + 'T12:00:00');
   return `${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}  /  ${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
 };
-const usd = (n: number) => dinero(n, 'USD');
-const mxn = (n: number) => dinero(n, 'MXN');
-const dias = (n: number) => `${n % 1 ? n.toFixed(1) : n} ${n === 1 ? 'día / day' : 'días / days'}`;
+const sinMoneda = (s: string) => s.replace(/ (USD|MXN)$/, '');
+const corta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
   const t = d.tarifas;
-  const c = calcularCuenta(d, t);
+  const pagos = d.pagos.filter((p) => !p.anulado_at);
+  const c = cuentaDeFicha(d, t, pagos.map(aPagoCuenta));
 
   let titulo = 'helvetica';
   const fuente = await recurso('/pdf/cinzel.ttf');
@@ -114,7 +121,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
 
   // Datos
   const datos: [string, string][] = [
-    ['Cazador / Hunter', d.cazador],
+    ['Cazador / Hunter', d.folioReservacion ? `${d.cazador}   ·   Reservación ${d.folioReservacion}` : d.cazador],
     ['Fecha / Date', fechaLarga(d.fecha)],
     ['Tipo de cambio / Exchange rate', `$${d.tipo_cambio.toFixed(4)} MXN por USD${d.tc_fuente ? `  (${d.tc_fuente})` : ''}`],
   ];
@@ -130,43 +137,41 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   }
   y += 4;
 
-  // Renglones de la cuenta
+  // Renglones de la cuenta (motor único)
   type Renglon = { concepto: string; detalle?: string; cantidad: string; precio: string; importe: string };
-  const renglones: Renglon[] = [];
-  if (d.dias_cazador > 0)
-    renglones.push({ concepto: 'Cuota diaria cazador / Hunter daily fee', cantidad: dias(d.dias_cazador), precio: usd(t.cuota_cazador), importe: usd(c.cuotaCazador) });
-  if (d.invitados > 0 && d.dias_invitado > 0)
-    renglones.push({
-      concepto: 'Cuota diaria invitado / Guest daily fee',
-      cantidad: `${d.invitados} × ${dias(d.dias_invitado)}`,
-      precio: usd(t.cuota_invitado),
-      importe: usd(c.cuotaInvitados),
-    });
-  d.animales.forEach((a, i) => {
-    const e = nombreEspecie(a.especie);
-    let detalle: string | undefined;
-    if (a.especie === 'venado') {
-      const v = precioVenado(a.puntuacion, t);
-      detalle =
-        a.puntuacion == null
-          ? `Base hasta ${t.venado_base_hasta} B&C / Base up to ${t.venado_base_hasta} B&C`
-          : `${formato(a.puntuacion)} B&C (${v.pulgadas}")${a.folioMedicion ? `  ·  ${a.folioMedicion}` : ''}  ·  ${desgloseVenado(v, t, usd)}`;
+  const dineroL = (n: number, m: Moneda) => dinero(n, m);
+  // Folio de medición del venado i (solo cobrables, en el mismo orden que las líneas)
+  const folios = d.animales.filter((a) => (a.estado ?? 'cazado') !== 'no_cazado').map((a) => a.folioMedicion ?? null);
+  let iAnimal = 0;
+  const renglones: Renglon[] = c.lineas.map((l: Linea) => {
+    let detalle = l.detalle;
+    if (l.grupo === 'trofeo' || l.grupo === 'exotica' || l.grupo === 'nativa') {
+      const f = folios[iAnimal++];
+      if (f) detalle = [detalle, f].filter(Boolean).join('  ·  ');
     }
-    renglones.push({ concepto: `${e.nombre} / ${e.ingles}`, detalle, cantidad: '1', precio: usd(c.animales[i]), importe: usd(c.animales[i]) });
+    if (l.grupo === 'estancia') detalle = detalle?.replace(/noches?$/, (x) => `${x} / ${x === 'noche' ? 'night' : 'nights'}`);
+    if (l.grupo === 'servicio') detalle = 'Servicio adicional / Additional service';
+    return {
+      concepto: l.grupo === 'servicio' ? l.concepto : `${l.concepto} / ${l.ingles}`,
+      detalle,
+      cantidad: l.grupo === 'estancia' ? `${l.cantidad % 1 ? l.cantidad.toFixed(1) : l.cantidad}` : String(l.cantidad),
+      precio: dineroL(l.unitario, l.moneda),
+      importe: dineroL(l.importe, l.moneda),
+    };
   });
-  d.otros.forEach((o, i) => {
-    renglones.push({
-      concepto: o.concepto || 'Otro cargo / Other charge',
-      detalle: o.moneda === 'MXN' ? `${mxn(o.monto)} al tipo de cambio / at exchange rate` : undefined,
-      cantidad: '1',
-      precio: o.moneda === 'MXN' ? mxn(o.monto) : usd(o.monto),
-      importe: usd(c.otros[i]),
-    });
-  });
+  // Pagos recibidos (uno por renglón en el resumen)
+  const anteriores = d.anticipo > 0 ? 1 : 0;
+  const listaPagos: { k: string; v: string }[] = [
+    ...(anteriores ? [{ k: 'Anticipo / Deposit', v: dinero(d.anticipo, d.anticipo_moneda) }] : []),
+    ...pagos.map((p) => ({
+      k: `${corta(p.fecha)}  ${nombreConcepto(p.concepto)}${p.moneda !== p.aplica_a ? `  (${dinero(p.importe, p.moneda)} a TC ${p.tipo_cambio?.toFixed(4)})` : ''}`,
+      v: '',
+    })),
+  ];
 
   // Ajuste para que todo quepa en una hoja
   const notas = d.notas ? (doc.splitTextToSize(d.notas, UTIL) as string[]) : [];
-  const altoResumen = 36;
+  const altoResumen = 36 + (listaPagos.length ? 5 + listaPagos.length * 4.2 : 0);
   const base = (h: number) => h + 0.6 + renglones.reduce((a, r) => a + h + (r.detalle ? 3.6 : 0), 0);
   let fila = 7;
   const disponible = ALTO - 18 - y - 6 - altoResumen - 12;
@@ -187,7 +192,8 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
     const alto = fila + (r.detalle ? 3.6 : 0);
     letra(9.5, true);
     color(TEXTO);
-    doc.text(r.concepto, M + 2, y + fila * 0.68);
+    const cabe = doc.splitTextToSize(r.concepto, bordes[0] - M - 14) as string[];
+    doc.text(cabe.length > 1 ? `${cabe[0]}…` : cabe[0], M + 2, y + fila * 0.68);
     letra(9);
     doc.text(r.cantidad, bordes[0] - 2, y + fila * 0.68, { align: 'right' });
     doc.text(r.precio, bordes[1] - 2, y + fila * 0.68, { align: 'right' });
@@ -216,7 +222,6 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   doc.text('USD', colUsd, y + 6, { align: 'right' });
   doc.text('MXN', colMxn, y + 6, { align: 'right' });
   let yr = y + 13;
-  const sinMoneda = (s: string) => s.replace(/ (USD|MXN)$/, '');
   const filaR = (k: string, a: string, b: string) => {
     letra(9.5);
     color(SECUNDARIO);
@@ -227,8 +232,21 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
     doc.text(b, colMxn, yr, { align: 'right' });
     yr += 6.5;
   };
-  filaR('Total', sinMoneda(usd(c.totalUsd)), sinMoneda(mxn(c.totalMxn)));
-  filaR(`Anticipo / Deposit  (recibido en ${d.anticipo_moneda})`, `- ${sinMoneda(usd(c.anticipoUsd))}`, `- ${sinMoneda(mxn(c.anticipoMxn))}`);
+  filaR('Total', sinMoneda(dinero(c.total.USD, 'USD')), sinMoneda(dinero(c.total.MXN, 'MXN')));
+  filaR('Pagos recibidos / Payments received', `- ${sinMoneda(dinero(c.pagado.USD, 'USD'))}`, `- ${sinMoneda(dinero(c.pagado.MXN, 'MXN'))}`);
+  if (listaPagos.length) {
+    yr -= 2.5;
+    listaPagos.forEach((p, i) => {
+      const aplicado = c.aplicados[i];
+      const moneda = i < anteriores ? 'USD' : pagos[i - anteriores].aplica_a;
+      letra(7.5);
+      color(SECUNDARIO);
+      doc.text(i < anteriores ? `${p.k}  (${p.v})` : p.k, M + 8, yr);
+      doc.text(sinMoneda(dinero(aplicado, moneda)), moneda === 'USD' ? colUsd : colMxn, yr, { align: 'right' });
+      yr += 4.2;
+    });
+    yr += 2.8;
+  }
   linea(M + 4, yr - 3.2, ANCHO - M - 4, yr - 3.2, ARENA, 0.3);
   yr += 4.5;
   letra(11, true);
@@ -236,13 +254,16 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   doc.text('SALDO PENDIENTE / BALANCE DUE', M + 4, yr);
   doc.setFont(titulo, titulo === 'Cinzel' ? 'normal' : 'bold');
   doc.setFontSize(16);
-  doc.text(sinMoneda(usd(c.saldoUsd)), colUsd, yr + 0.5, { align: 'right' });
-  doc.text(sinMoneda(mxn(c.saldoMxn)), colMxn, yr + 0.5, { align: 'right' });
+  doc.text(sinMoneda(dinero(c.saldo.USD, 'USD')), colUsd, yr + 0.5, { align: 'right' });
+  doc.text(sinMoneda(dinero(c.saldo.MXN, 'MXN')), colMxn, yr + 0.5, { align: 'right' });
   y += altoResumen + 4;
   letra(7.5);
   color(SECUNDARIO);
   doc.text(
-    `Los montos en pesos se calculan con el tipo de cambio indicado ($${d.tipo_cambio.toFixed(4)} MXN por USD).  ·  MXN amounts are calculated at the stated exchange rate.`,
+    doc.splitTextToSize(
+      'Los saldos en dólares y en pesos son independientes; un pago en otra moneda se convierte con el tipo de cambio de ese pago.  ·  USD and MXN balances are separate; a payment in the other currency is converted at its own exchange rate.',
+      UTIL,
+    ) as string[],
     M,
     y,
   );

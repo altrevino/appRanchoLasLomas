@@ -1,0 +1,111 @@
+/**
+ * Desglose y resumen de una cuenta del motor (reservación o ficha). Dólares y
+ * pesos en columnas separadas: nunca se suman.
+ */
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { dinero, type Cuenta, type Linea, type Moneda } from '../../lib/cuenta/motor';
+import { borde, espacio, radio, temas, tipografia } from '../../theme';
+import { Etiqueta, Filete } from '../consulta';
+
+const t = temas.consulta;
+const sin = (s: string) => s.replace(/ (USD|MXN)$/, '');
+
+const GRUPOS: Record<Linea['grupo'], string> = {
+  trofeo: 'Trofeos',
+  exotica: 'Especies exóticas',
+  nativa: 'Especies nativas',
+  estancia: 'Estancia',
+  servicio: 'Servicios adicionales',
+  otro: 'Otros cargos',
+  descuento: 'Descuentos',
+};
+
+export function DesgloseCuenta({ cuenta }: { cuenta: Cuenta }) {
+  if (!cuenta.lineas.length) return <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>Sin cargos todavía.</Text>;
+  const grupos = [...new Set(cuenta.lineas.map((l) => l.grupo))];
+  return (
+    <View style={{ gap: espacio.m }}>
+      {grupos.map((g) => (
+        <View key={g} style={{ gap: espacio.xs }}>
+          <Etiqueta>{GRUPOS[g]}</Etiqueta>
+          {cuenta.lineas
+            .filter((l) => l.grupo === g)
+            .map((l, i) => (
+              <View key={i} style={estilos.linea}>
+                <View style={{ flex: 1, gap: espacio.xxs }}>
+                  <Text style={[tipografia.cuerpo, { color: t.texto }]}>{l.cantidad > 1 && l.unidad === 'ejemplar' ? `${l.concepto} × ${l.cantidad}` : l.concepto}</Text>
+                  {l.detalle ? <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{l.detalle}</Text> : null}
+                </View>
+                <Text style={[tipografia.cuerpoFuerte, { color: l.importe < 0 ? t.exito : t.titulo, textAlign: 'right' }]}>{dinero(l.importe, l.moneda)}</Text>
+              </View>
+            ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ResumenCuenta({
+  cuenta,
+  titulo = 'Resumen',
+  etiquetaPagado = 'Pagado',
+  etiquetaSaldo = 'Saldo pendiente',
+  tipoCambio,
+}: {
+  cuenta: Cuenta;
+  titulo?: string;
+  etiquetaPagado?: string;
+  etiquetaSaldo?: string;
+  /** si viene, muestra la equivalencia del saldo total en pesos (solo informativa) */
+  tipoCambio?: number;
+}) {
+  const monedas: Moneda[] = ['USD', 'MXN'];
+  const equivalente = tipoCambio && tipoCambio > 0 ? Math.round((cuenta.saldo.USD * tipoCambio + cuenta.saldo.MXN) * 100) / 100 : null;
+  return (
+    <View style={estilos.resumen} accessibilityLabel={titulo}>
+      <View style={estilos.filaResumen}>
+        <Etiqueta>{titulo}</Etiqueta>
+        <View style={{ flex: 1 }} />
+        {monedas.map((m) => (
+          <Text key={m} style={[tipografia.etiqueta, estilos.col, { color: t.acentoTexto }]}>
+            {m}
+          </Text>
+        ))}
+      </View>
+      <FilaResumen k="Total" v={cuenta.total} />
+      <FilaResumen k={etiquetaPagado} v={{ USD: -cuenta.pagado.USD, MXN: -cuenta.pagado.MXN }} />
+      <Filete />
+      <FilaResumen k={etiquetaSaldo} v={cuenta.saldo} fuerte />
+      {equivalente != null && cuenta.saldo.USD && cuenta.saldo.MXN ? (
+        <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+          {`Equivalente informativo del saldo en pesos: ${dinero(equivalente, 'MXN')} (TC ${tipoCambio!.toFixed(4)}).`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function FilaResumen({ k, v, fuerte = false }: { k: string; v: Record<Moneda, number>; fuerte?: boolean }) {
+  const { width } = useWindowDimensions();
+  const estilo = fuerte ? tipografia.cuerpoFuerte : tipografia.secundario;
+  const color = fuerte ? t.titulo : t.texto;
+  const apilar = fuerte && width < 400;
+  const etiqueta = <Text style={[estilo, { color: fuerte ? t.titulo : t.textoSecundario, flex: 1 }]}>{k}</Text>;
+  return (
+    <View style={{ gap: espacio.xs }}>
+      {apilar ? etiqueta : null}
+      <View style={estilos.filaResumen}>
+        {apilar ? <View style={{ flex: 1 }} /> : etiqueta}
+        <Text numberOfLines={1} style={[estilo, estilos.col, { color }]}>{sin(dinero(v.USD, 'USD'))}</Text>
+        <Text numberOfLines={1} style={[estilo, estilos.col, { color }]}>{sin(dinero(v.MXN, 'MXN'))}</Text>
+      </View>
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  linea: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio.m },
+  resumen: { gap: espacio.s, padding: espacio.l, borderWidth: borde.fino, borderColor: t.acento, borderRadius: radio.m, backgroundColor: t.superficie },
+  filaResumen: { flexDirection: 'row', alignItems: 'baseline', gap: espacio.s },
+  col: { width: 104, flexShrink: 0, textAlign: 'right' },
+});
