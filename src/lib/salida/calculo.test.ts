@@ -13,6 +13,20 @@ test('precio del venado', () => {
   assert.equal(precioVenado(140 * 8 + 4, T).precio, 3000); // 140 4/8 → 140
   assert.equal(precioVenado(140 * 8 + 5, T).precio, 3100); // 140 5/8 → 141
   assert.equal(precioVenado(152 * 8 + 6, T).precio, 4300); // 152 6/8 → 153 → 13 × 100
+  // Arriba de 200: cada pulgada adicional a 125
+  assert.equal(precioVenado(200 * 8 + 4, T).precio, 3000 + 60 * 100); // 200 4/8 → 200
+  assert.equal(precioVenado(200 * 8 + 5, T).precio, 3000 + 60 * 100 + 125); // 200 5/8 → 201
+  assert.equal(precioVenado(210 * 8, T).precio, 3000 + 60 * 100 + 10 * 125);
+  const v = precioVenado(210 * 8, T);
+  assert.equal(v.extra, 60);
+  assert.equal(v.extraPremium, 10);
+  // Tarifas guardadas antes del tramo premium: sin cambio de precio
+  const viejas = { ...T } as Partial<typeof T>;
+  delete viejas.venado_premium_desde;
+  delete viejas.venado_pulgada_premium;
+  assert.equal(precioVenado(210 * 8, viejas as typeof T).precio, 3000 + 70 * 100);
+  // Umbral premium por debajo de la base: todo lo de arriba de la base es premium
+  assert.equal(precioVenado(150 * 8, { ...T, venado_premium_desde: 100 }).precio, 3000 + 10 * 125);
 });
 
 test('cuenta completa con pesos y dólares', () => {

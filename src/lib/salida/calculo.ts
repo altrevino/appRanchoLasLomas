@@ -4,8 +4,9 @@
  * Se calcula en centavos para no arrastrar errores de redondeo.
  *
  * Venado cola blanca: base hasta `venado_base_hasta` pulgadas B&C (bruta) y
- * `venado_pulgada` por cada pulgada arriba. La puntuación se redondea a
- * pulgadas: hasta 4/8 baja, de 5/8 en adelante sube.
+ * `venado_pulgada` por cada pulgada arriba; desde `venado_premium_desde`
+ * pulgadas, cada pulgada adicional cuesta `venado_pulgada_premium`. La
+ * puntuación se redondea a pulgadas: hasta 4/8 baja, de 5/8 en adelante sube.
  */
 
 export interface Tarifas {
@@ -14,6 +15,8 @@ export interface Tarifas {
   venado_base: number;
   venado_base_hasta: number;
   venado_pulgada: number;
+  venado_premium_desde: number;
+  venado_pulgada_premium: number;
   borrego_rojo_irani: number;
   oryx_cimitarra: number;
 }
@@ -23,6 +26,8 @@ export const TARIFAS_INICIALES: Tarifas = {
   venado_base: 3000,
   venado_base_hasta: 140,
   venado_pulgada: 100,
+  venado_premium_desde: 200,
+  venado_pulgada_premium: 125,
   borrego_rojo_irani: 3500,
   oryx_cimitarra: 3500,
 };
@@ -64,11 +69,28 @@ export function pulgadasRedondeadas(octavos: number): number {
   return octavos % 8 > 4 ? p + 1 : p;
 }
 
-export function precioVenado(octavos: number | null, t: Tarifas): { precio: number; pulgadas: number | null; extra: number } {
-  if (octavos == null) return { precio: t.venado_base, pulgadas: null, extra: 0 };
+/**
+ * extra: pulgadas cobradas a `venado_pulgada` (de la base al umbral premium).
+ * extraPremium: pulgadas arriba de `venado_premium_desde`, a `venado_pulgada_premium`.
+ */
+export function precioVenado(
+  octavos: number | null,
+  t: Tarifas,
+): { precio: number; pulgadas: number | null; extra: number; extraPremium: number } {
+  if (octavos == null) return { precio: t.venado_base, pulgadas: null, extra: 0, extraPremium: 0 };
   const pulgadas = pulgadasRedondeadas(octavos);
-  const extra = Math.max(0, pulgadas - t.venado_base_hasta);
-  return { precio: t.venado_base + extra * t.venado_pulgada, pulgadas, extra };
+  const desde = Math.max(t.venado_premium_desde ?? Infinity, t.venado_base_hasta);
+  const extra = Math.max(0, Math.min(pulgadas, desde) - t.venado_base_hasta);
+  const extraPremium = Number.isFinite(desde) ? Math.max(0, pulgadas - desde) : 0;
+  return { precio: t.venado_base + extra * t.venado_pulgada + extraPremium * (t.venado_pulgada_premium ?? t.venado_pulgada), pulgadas, extra, extraPremium };
+}
+
+/** Texto del desglose: «base $3,000.00 + 60" × $100.00 + 10" × $125.00». */
+export function desgloseVenado(v: { extra: number; extraPremium: number }, t: Tarifas, usd: (n: number) => string): string {
+  let s = `base ${usd(t.venado_base)}`;
+  if (v.extra) s += ` + ${v.extra}" × ${usd(t.venado_pulgada)}`;
+  if (v.extraPremium) s += ` + ${v.extraPremium}" × ${usd(t.venado_pulgada_premium)}`;
+  return s;
 }
 
 export function precioAnimal(a: Animal, t: Tarifas): number {

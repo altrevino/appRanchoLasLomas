@@ -4,7 +4,7 @@
  */
 import { jsPDF } from 'jspdf';
 import { formato } from '../mediciones/calculo';
-import { calcularCuenta, dinero, folioSalida, nombreEspecie, precioVenado, type Animal, type Cargo, type Moneda, type Tarifas } from './calculo';
+import { calcularCuenta, desgloseVenado, dinero, folioSalida, nombreEspecie, precioVenado, type Animal, type Cargo, type Moneda, type Tarifas } from './calculo';
 
 export interface DatosPdfSalida {
   folio: number;
@@ -150,7 +150,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
       detalle =
         a.puntuacion == null
           ? `Base hasta ${t.venado_base_hasta} B&C / Base up to ${t.venado_base_hasta} B&C`
-          : `${formato(a.puntuacion)} B&C (${v.pulgadas}")${a.folioMedicion ? `  ·  ${a.folioMedicion}` : ''}  ·  base ${usd(t.venado_base)}${v.extra ? ` + ${v.extra}" × ${usd(t.venado_pulgada)}` : ''}`;
+          : `${formato(a.puntuacion)} B&C (${v.pulgadas}")${a.folioMedicion ? `  ·  ${a.folioMedicion}` : ''}  ·  ${desgloseVenado(v, t, usd)}`;
     }
     renglones.push({ concepto: `${e.nombre} / ${e.ingles}`, detalle, cantidad: '1', precio: usd(c.animales[i]), importe: usd(c.animales[i]) });
   });

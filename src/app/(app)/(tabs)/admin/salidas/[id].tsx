@@ -18,6 +18,7 @@ import {
   ESPECIES,
   folioSalida,
   nombreEspecie,
+  desgloseVenado,
   precioVenado,
   TARIFAS_INICIALES,
   type Animal,
@@ -419,7 +420,7 @@ export default function EditarSalida() {
                     <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
                       {v.pulgadas == null
                         ? `Sin puntuación: precio base ${usd(tarifas.venado_base)}`
-                        : `Redondeo a ${v.pulgadas}": base ${usd(tarifas.venado_base)}${v.extra ? ` + ${v.extra}" × ${usd(tarifas.venado_pulgada)}` : ''}`}
+                        : `Redondeo a ${v.pulgadas}": ${desgloseVenado(v, tarifas, usd)}`}
                     </Text>
                   ) : null}
                 </View>

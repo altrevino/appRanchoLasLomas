@@ -16,6 +16,8 @@ const CAMPOS: { clave: keyof Tarifas; etiqueta: string; ayuda?: string }[] = [
   { clave: 'venado_base', etiqueta: 'Venado cola blanca: precio base (USD)' },
   { clave: 'venado_base_hasta', etiqueta: 'Venado: la base cubre hasta (pulgadas B&C)' },
   { clave: 'venado_pulgada', etiqueta: 'Venado: por pulgada adicional (USD)', ayuda: 'Se redondea a pulgadas: hasta 4/8 baja, más de 4/8 sube.' },
+  { clave: 'venado_premium_desde', etiqueta: 'Venado: precio premium a partir de (pulgadas B&C)', ayuda: 'Las pulgadas arriba de esta puntuación se cobran con el precio premium.' },
+  { clave: 'venado_pulgada_premium', etiqueta: 'Venado: por pulgada premium (USD)' },
   { clave: 'borrego_rojo_irani', etiqueta: 'Borrego rojo iraní (USD)' },
   { clave: 'oryx_cimitarra', etiqueta: 'Oryx cimitarra (USD)' },
 ];
