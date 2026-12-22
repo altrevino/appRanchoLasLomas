@@ -55,6 +55,20 @@ exception when raise_exception then
   raise notice 'ok - no se genera ficha de una reservación pendiente';
 end $$;
 
+-- Flujo: generada (con tarifas y enlace) → enviada → confirmada al registrar el pago
+select pg_temp.afirmar((select estatus = 'generada' and tarifas ? 'especies' and enlace_token ~ '^[0-9a-f]{64}$' from public.reservaciones where id = :'r2'),
+  'al guardar queda generada con tarifas y enlace listos');
+select public.marcar_enviada(:'r2');
+select pg_temp.afirmar((select estatus = 'enviada' and enviada_at is not null from public.reservaciones where id = :'r2'), 'marcar como enviada (pendiente de anticipo)');
+insert into public.pagos (clave, reservacion_id, fecha, concepto, importe, moneda, aplica_a, metodo)
+values ('10000000-0000-0000-0000-0000000000f1', :'r2', '2026-12-20', 'anticipo', 500, 'USD', 'USD', 'transferencia');
+select pg_temp.afirmar((select estatus = 'confirmada' and confirmada_at is not null from public.reservaciones where id = :'r2'), 'registrar el anticipo la confirma sola');
+update public.pagos set anulado_at = now(), anulado_motivo = 'Prueba' where clave = '10000000-0000-0000-0000-0000000000f1';
+select pg_temp.afirmar((select estatus = 'enviada' and confirmada_at is null from public.reservaciones where id = :'r2'), 'anular el único pago la regresa a enviada');
+insert into public.pagos (clave, reservacion_id, fecha, concepto, importe, moneda, aplica_a, metodo)
+values ('10000000-0000-0000-0000-0000000000f2', :'r2', '2026-12-21', 'anticipo', 500, 'USD', 'USD', 'transferencia');
+select pg_temp.afirmar((select estatus = 'confirmada' from public.reservaciones where id = :'r2'), 'un pago nuevo la vuelve a confirmar');
+
 -- Confirmar: congela tarifas y crea enlace
 select public.confirmar_reservacion(:'r1');
 select pg_temp.afirmar((select estatus = 'confirmada' and tarifas ? 'especies' and enlace_token ~ '^[0-9a-f]{64}$' from public.reservaciones where id = :'r1'),

@@ -20,6 +20,7 @@ import {
   cargarReservacion,
   compararCuentas,
   confirmarReservacion,
+  marcarEnviada,
   enlacePortal,
   fechaCorta,
   generarFicha,
@@ -99,6 +100,7 @@ export default function ExpedienteReservacion() {
   }
 
   const vigente = firmas.find((f) => !f.invalidada_at) ?? null;
+  const porConfirmar = r.estatus === 'generada' || r.estatus === 'enviada';
   const s = resumenDe(r, pagos, vigentes, !!vigente);
   const tarifasR = r.tarifas ?? vigentes;
   const sugeridoR = s.estimada && tarifasR ? anticipoSugerido(s.estimada, tarifasR) : null;
@@ -122,7 +124,8 @@ export default function ExpedienteReservacion() {
         : null;
   const fmt = (v: Record<Moneda, number>) => [v.USD || !v.MXN ? dinero(v.USD, 'USD') : null, v.MXN ? dinero(v.MXN, 'MXN') : null].filter(Boolean).join('\n');
 
-  const confirmar = () => accion('confirmar', async () => (await confirmarReservacion(r.id), setAviso('Reservación confirmada: tarifas guardadas y enlace creado.'), recargar()));
+  const confirmar = () => accion('confirmar', async () => (await confirmarReservacion(r.id), setAviso('Reservación confirmada.'), recargar()));
+  const enviada = () => accion('enviada', async () => (await marcarEnviada(r.id), setAviso('Marcada como enviada: pendiente de anticipo.'), recargar()));
   const copiar = () =>
     accion('copiar', async () => {
       if (!r.enlace_token) return;
@@ -178,7 +181,7 @@ export default function ExpedienteReservacion() {
       <ScrollView contentContainerStyle={estilos.contenido} keyboardShouldPersistTaps="handled">
         <Titulo>{r.folio}</Titulo>
         <View style={estilos.opciones}>
-          <Chip tono={r.estatus === 'pendiente' ? 'alerta' : finalizada ? 'exito' : 'neutro'}>{NOMBRE_ESTATUS[r.estatus]}</Chip>
+          <Chip tono={porConfirmar ? 'alerta' : finalizada ? 'exito' : 'neutro'}>{NOMBRE_ESTATUS[r.estatus]}</Chip>
           <Chip tono={vigente ? 'exito' : 'alerta'}>{vigente ? 'Firmado' : 'Firma pendiente'}</Chip>
           <Chip tono={s.financiero === 'liquidada' ? 'exito' : 'neutro'}>{NOMBRE_ESTATUS_FINANCIERO[s.financiero]}</Chip>
         </View>
@@ -232,13 +235,30 @@ export default function ExpedienteReservacion() {
 
         {!finalizada ? (
           <Boton variante="secundario" onPress={() => router.push({ pathname: '/admin/reservaciones/editar', params: { id: r.id } })}>
-            {r.estatus === 'pendiente' ? 'Editar' : 'Editar o reagendar'}
+            {porConfirmar ? 'Editar' : 'Editar o reagendar'}
           </Boton>
         ) : null}
-        {r.estatus === 'pendiente' ? (
-          <Boton onPress={confirmar} cargando={ocupado === 'confirmar'}>
-            Confirmar reservación
-          </Boton>
+        {r.estatus === 'generada' ? (
+          <>
+            <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+              Copia el enlace del cliente (abajo), mándaselo y marca la reservación como enviada. Trae los datos para el pago.
+            </Text>
+            <Boton onPress={enviada} cargando={ocupado === 'enviada'}>
+              Marcar como enviada
+            </Boton>
+          </>
+        ) : null}
+        {porConfirmar ? (
+          <>
+            {r.estatus === 'enviada' ? (
+              <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+                {`Enviada${r.enviada_at ? ` el ${fechaHora(r.enviada_at)}` : ''}. Se confirma sola al registrar el pago del anticipo.`}
+              </Text>
+            ) : null}
+            <Boton variante="secundario" onPress={confirmar} cargando={ocupado === 'confirmar'}>
+              Confirmar sin anticipo
+            </Boton>
+          </>
         ) : null}
 
         <Filete />
@@ -248,8 +268,8 @@ export default function ExpedienteReservacion() {
         {s.estimada ? <ResumenCuenta cuenta={s.estimada} titulo="Estimado" etiquetaPagado="Pagos" tipoCambio={tcHoy?.valor} fuenteTipoCambio={tcHoy?.fuente} /> : null}
         <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
           {r.tarifas
-            ? `Tarifas guardadas al confirmar${r.confirmada_at ? ` (${fechaHora(r.confirmada_at)})` : ''}.`
-            : 'Con tarifas vigentes; se guardan al confirmar.'}
+            ? 'Tarifas guardadas con la reservación.'
+            : 'Con tarifas vigentes.'}
           {` Anticipo: ${dinero(r.anticipo_acordado, r.anticipo_moneda)}`}
           {sugeridoR
             ? sugeridoR.importe === r.anticipo_acordado && r.anticipo_moneda === 'USD'
@@ -269,7 +289,7 @@ export default function ExpedienteReservacion() {
           soloLectura={finalizada}
         />
 
-        {r.estatus !== 'pendiente' ? (
+        {r.estatus !== 'finalizada' || r.enlace_token ? (
           <>
             <Filete />
             <Titulo nivel={2}>Enlace del cliente</Titulo>
@@ -303,7 +323,7 @@ export default function ExpedienteReservacion() {
         <Titulo nivel={2}>Firma de términos</Titulo>
         {!firmas.length ? (
           <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
-            {r.estatus === 'pendiente' ? 'Confirma la reservación para que el cliente pueda firmar desde su enlace.' : 'El cliente todavía no firma.'}
+            El cliente todavía no firma. Puede hacerlo desde su enlace.
           </Text>
         ) : null}
         {firmas.map((f) => (
@@ -341,7 +361,7 @@ export default function ExpedienteReservacion() {
           <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
             {`${folioSalida(r.ficha.folio)} · ${NOMBRE_ESTADO_FICHA[r.ficha.estado]}`}
           </Text>
-        ) : r.estatus === 'pendiente' ? (
+        ) : porConfirmar ? (
           <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>Se genera después de confirmar la reservación.</Text>
         ) : (
           <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
@@ -351,7 +371,7 @@ export default function ExpedienteReservacion() {
         {tcManual != null && !r.ficha ? (
           <Campo etiqueta="Tipo de cambio (pesos por dólar)" value={tcManual} onChangeText={setTcManual} keyboardType="decimal-pad" />
         ) : null}
-        {r.estatus !== 'pendiente' ? (
+        {!porConfirmar ? (
           <Boton onPress={ficha} cargando={ocupado === 'ficha'}>
             {r.ficha ? 'Consultar Ficha de Salida' : 'Generar Ficha de Salida'}
           </Boton>

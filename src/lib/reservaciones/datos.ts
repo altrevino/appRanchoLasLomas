@@ -39,6 +39,7 @@ export interface Reservacion {
   tarifas: Tarifas | null;
   estatus: EstatusReservacion;
   confirmada_at: string | null;
+  enviada_at?: string | null;
   finalizada_at: string | null;
   cierre_excepcion: string | null;
   enlace_token: string | null;
@@ -159,6 +160,11 @@ function traducirCazador(e: { code?: string; message: string }): Error {
 }
 
 export const enlacePortal = (token: string) => `${urlBase()}/reservacion#${token}`;
+
+export async function marcarEnviada(id: string): Promise<void> {
+  const { error } = await supabase.rpc('marcar_enviada', { p_reservacion: id });
+  if (error) throw error;
+}
 
 export async function confirmarReservacion(id: string): Promise<void> {
   const { error } = await supabase.rpc('confirmar_reservacion', { p_reservacion: id });

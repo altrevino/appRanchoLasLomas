@@ -202,7 +202,6 @@ async function fichaPublicada(sb: SupabaseClient, id: string): Promise<FichaPort
 /** Motivo por el que no se puede firmar (null = sí se puede). */
 function motivoSinFirma(f: Fila, vigente: FirmaFila | null, privacidad: string | null): string | null {
   if (vigente) return 'Ya firmaste los términos y condiciones de esta reservación.';
-  if (f.estatus === 'pendiente') return 'La reservación todavía no está confirmada.';
   if (f.estatus === 'finalizada') return 'La cacería ya finalizó.';
   if (!privacidad) return 'La firma electrónica estará disponible en cuanto Rancho Las Lomas publique su aviso de privacidad.';
   return null;

@@ -240,7 +240,9 @@ Cada ficha recibe un folio (S-001, S-002…). **Admin → Tarifas** cambia los p
 
 Administración → Reservaciones.
 
-- **Alta:** cazador, fechas, personas, especies buscadas (venado con su puntuación objetivo), servicios y cargos. El costo estimado se calcula con las tarifas vigentes; al confirmar, las tarifas quedan guardadas con la reservación.
+- **Alta:** cazador, fechas, personas, especies buscadas (venado con su puntuación objetivo), servicios y cargos. Al guardar, las tarifas quedan guardadas con la reservación y el enlace del cliente queda listo.
+- **Estatus:** Generada (al guardar) → Enviada · pendiente de anticipo (botón "Marcar como enviada" cuando mandas el enlace) → Confirmada (sola, al registrar el pago; "Confirmar sin anticipo" para casos especiales) → Reagendada (si cambian las fechas) → Finalizada (al finalizar la Ficha de Salida). Si se anulan todos los pagos de una confirmada, regresa a Enviada.
+- **FIX del día:** al inicio de Administración, con calculadora de cuánto depositar en pesos. Los datos bancarios que ve el cliente se editan en Administración → Datos para el pago.
 - **Anticipo:** se recomienda el 15 % del costo estimado de cada especie seleccionada (venado con su puntuación objetivo). Se puede ajustar en cada reservación; el porcentaje se cambia en Tarifas.
 - **Pagos:** todo se maneja en dólares. Un pago en pesos se convierte con el FIX del día del pago, y el desglose muestra la conversión (pesos ÷ FIX = dólares) al cliente y al rancho.
 - **Enlace del cliente:** desde el expediente se genera un enlace privado (`/reservacion#…`). Ahí el cliente ve su reservación, los términos y el aviso de privacidad, firma en pantalla y descarga el PDF. El servidor genera el PDF firmado y guarda su huella SHA-256. Si cambian fechas, personas o especies, la firma anterior se conserva y se pide una nueva.

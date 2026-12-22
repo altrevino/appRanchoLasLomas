@@ -80,10 +80,11 @@ export default function Reservaciones() {
     const l = items ?? [];
     const en30 = masDias(hoy, 30);
     return {
-      pendientes: l.filter((x) => x.r.estatus === 'pendiente').length,
+      porEnviar: l.filter((x) => x.r.estatus === 'generada').length,
+      pendientes: l.filter((x) => x.r.estatus === 'enviada').length,
       proximas: l.filter((x) => activa(x.r) && x.r.salida >= hoy && x.r.llegada <= en30).length,
       sinFirma: l.filter((x) => (x.r.estatus === 'confirmada' || x.r.estatus === 'reagendada') && !x.s.firmada).length,
-      conSaldo: l.filter((x) => activa(x.r) && x.r.estatus !== 'pendiente' && x.s.cuenta && (x.s.cuenta.saldo.USD > 0 || x.s.cuenta.saldo.MXN > 0)).length,
+      conSaldo: l.filter((x) => activa(x.r) && x.r.estatus !== 'generada' && x.r.estatus !== 'enviada' && x.s.cuenta && (x.s.cuenta.saldo.USD > 0 || x.s.cuenta.saldo.MXN > 0)).length,
     };
   }, [items, hoy]);
 
@@ -115,7 +116,8 @@ export default function Reservaciones() {
 
         <View style={estilos.indicadores}>
           <Indicador valor={indicadores.proximas} texto="Próximos 30 días" />
-          <Indicador valor={indicadores.pendientes} texto="Por confirmar" onPress={() => (setEstatus('pendiente'), setPeriodo('todas'), setVista('lista'))} />
+          <Indicador valor={indicadores.porEnviar} texto="Por enviar" onPress={() => (setEstatus('generada'), setPeriodo('todas'), setVista('lista'))} />
+          <Indicador valor={indicadores.pendientes} texto="Pendientes de anticipo" onPress={() => (setEstatus('enviada'), setPeriodo('todas'), setVista('lista'))} />
           <Indicador valor={indicadores.sinFirma} texto="Sin firma" onPress={() => (setFirma('pendiente'), setEstatus('todas'), setVista('lista'))} />
           <Indicador valor={indicadores.conSaldo} texto="Con saldo" />
         </View>

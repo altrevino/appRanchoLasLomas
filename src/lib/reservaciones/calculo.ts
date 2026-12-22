@@ -16,9 +16,10 @@ import {
   type Tarifas,
 } from '../cuenta/motor.ts';
 
-export type EstatusReservacion = 'pendiente' | 'confirmada' | 'reagendada' | 'finalizada';
+export type EstatusReservacion = 'generada' | 'enviada' | 'confirmada' | 'reagendada' | 'finalizada';
 export const NOMBRE_ESTATUS: Record<EstatusReservacion, string> = {
-  pendiente: 'Pendiente de confirmación',
+  generada: 'Generada',
+  enviada: 'Enviada · pendiente de anticipo',
   confirmada: 'Confirmada',
   reagendada: 'Reagendada',
   finalizada: 'Finalizada',
