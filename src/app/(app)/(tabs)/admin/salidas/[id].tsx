@@ -108,6 +108,7 @@ export default function EditarSalida() {
   const [nochesAcomp, setNochesAcomp] = useState('2');
   const [ninos, setNinos] = useState('0');
   const [nochesNino, setNochesNino] = useState('2');
+  const [exento, setExento] = useState(false);
   const [animales, setAnimales] = useState<AnimalCaptura[]>([]);
   const [servicios, setServicios] = useState<ServicioCaptura[]>([]);
   const [otros, setOtros] = useState<CargoCaptura[]>([]);
@@ -210,6 +211,7 @@ export default function EditarSalida() {
         setNochesAcomp(String(f.dias_invitado));
         setNinos(String(f.ninos));
         setNochesNino(String(f.dias_nino));
+        setExento(!!f.exento_estancia);
         setAnimales(
           f.animales.map((a) => ({
             especie: a.especie,
@@ -275,6 +277,7 @@ export default function EditarSalida() {
     dias_invitado: fin(noches[1]),
     ninos: fin(personas[2]),
     dias_nino: fin(noches[2]),
+    exento_estancia: exento,
     animales: animalesLimpios,
     servicios: serviciosLimpios,
     otros: otrosLimpios,
@@ -324,6 +327,7 @@ export default function EditarSalida() {
       dias_invitado: ficha.dias_invitado,
       ninos: ficha.ninos,
       dias_nino: ficha.dias_nino,
+      exento_estancia: exento,
       animales: ficha.animales,
       servicios: serviciosLimpios.filter((s) => s.cantidad > 0),
       otros: otrosLimpios.filter((o) => o.concepto || o.monto),
@@ -495,6 +499,17 @@ export default function EditarSalida() {
             </View>
           </View>
         ))}
+        <View style={estilos.opciones}>
+          <Opcion activa={!exento} onPress={() => !finalizada && (setExento(false), tocar())}>
+            Cobrar estancia
+          </Opcion>
+          <Opcion activa={exento} onPress={() => !finalizada && (setExento(true), tocar())}>
+            Amigo: sin cuota diaria
+          </Opcion>
+        </View>
+        {exento ? (
+          <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>La estancia aparece en $0 con la nota «Exento (amigo)».</Text>
+        ) : null}
 
         <Filete />
 

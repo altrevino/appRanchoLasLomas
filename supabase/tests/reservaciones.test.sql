@@ -153,6 +153,8 @@ select pg_temp.afirmar((select count(*) = 1 from public.firmas where reservacion
 update public.reservaciones set llegada = '2027-01-15', salida = '2027-01-17', estatus = 'reagendada' where id = :'r1';
 select pg_temp.afirmar((select count(*) = 0 from public.firmas where reservacion_id = :'r1' and invalidada_at is null), 'reagendar pide nueva firma');
 select pg_temp.afirmar((select count(*) = 1 from public.firmas where reservacion_id = :'r1' and invalidada_motivo like 'Cambio de fechas%'), 'la firma anterior se conserva con motivo');
+update public.reservaciones set exento_estancia = true where id = :'r2';
+select pg_temp.afirmar((select exento_estancia from public.reservaciones where id = :'r2'), 'se puede exentar la estancia (amigo)');
 select pg_temp.afirmar((select llegada = '2027-01-08' from public.reservacion_fechas where reservacion_id = :'r1'), 'historial de fechas anteriores');
 select pg_temp.afirmar((select folio = 'RLL-2027-001' and pagos.n = 2 from public.reservaciones, (select count(*) n from public.pagos where reservacion_id = :'r1' and anulado_at is null) pagos where id = :'r1'),
   'reagendar conserva folio y pagos');
@@ -221,6 +223,7 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 reset role;
 select pg_temp.afirmar((select count(*) > 0 from public.auditoria where tabla = 'reservaciones' and accion = 'delete')
                        and (select count(*) > 0 from public.auditoria where tabla = 'pagos' and accion = 'delete'), 'el borrado queda en la bitácora');
+select pg_temp.afirmar((select count(*) = 1 from public.reservaciones where exento_estancia) and (select column_default = 'false' from information_schema.columns where table_name = 'fichas_salida' and column_name = 'exento_estancia'), 'exención de estancia: falsa por omisión');
 set role authenticated;
 do $$ begin
   update public.fichas_salida set cazador = 'x' where estado = 'finalizada';

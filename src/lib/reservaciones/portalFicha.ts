@@ -68,6 +68,7 @@ export function portalFicha(f: any, pagos: any[]): FichaPortal {
     dias_invitado: n(f.dias_invitado),
     ninos: n(f.ninos),
     dias_nino: n(f.dias_nino),
+    exento_estancia: !!f.exento_estancia,
     animales: ((f.animales ?? []) as Animal[]).map((a) => ({
       especie: a.especie,
       medicion_id: null,

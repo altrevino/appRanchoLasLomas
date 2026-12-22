@@ -35,6 +35,7 @@ export interface FichaSalida {
   finalizada_at: string | null;
   /** anticipos de ejemplares no aprovechados, guardados al finalizar */
   saldo_favor_usd?: number | null;
+  exento_estancia?: boolean;
   saldo_favor_vence?: string | null;
   creado_at: string;
 }

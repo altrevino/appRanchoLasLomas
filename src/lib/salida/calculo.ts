@@ -35,6 +35,8 @@ export type Servicio = ServicioCuenta;
 
 export interface Ficha {
   cazadores?: number;
+  /** amigos: sin cuota diaria de estancia */
+  exento_estancia?: boolean;
   dias_cazador: number;
   invitados: number;
   dias_invitado: number;
@@ -67,6 +69,7 @@ export function entradaDeFicha(f: Ficha, pagos: PagoCuenta[]): EntradaCuenta {
     noches_acompanante: f.dias_invitado,
     ninos: f.ninos ?? 0,
     noches_nino: f.dias_nino ?? 0,
+    exento_estancia: !!f.exento_estancia,
     animales: f.animales.map((a) => ({
       especie: a.especie,
       cantidad: 1,

@@ -201,6 +201,8 @@ export interface EntradaCuenta {
   noches_acompanante: number;
   ninos: number;
   noches_nino: number;
+  /** amigos: la estancia se muestra en $0 con la nota "Exento (amigo)" */
+  exento_estancia?: boolean;
   animales: AnimalCuenta[];
   servicios: ServicioCuenta[];
   otros: CargoCuenta[];
@@ -295,9 +297,10 @@ export function calcularCuenta(e: EntradaCuenta, t: Tarifas): Cuenta {
   ];
   for (const [concepto, ingles, personas, noches, cuota] of estancias) {
     if (personas > 0 && noches > 0) {
+      const exento = !!e.exento_estancia;
       push({
-        grupo: 'estancia', concepto, ingles, detalle: `${personas} × ${nochesTxt(noches)}`,
-        cantidad: personas * noches, unidad: 'noche', unitario: cuota, moneda: 'USD', importeCent: Math.round(cent(cuota) * personas * noches),
+        grupo: 'estancia', concepto, ingles, detalle: `${personas} × ${nochesTxt(noches)}${exento ? ' · Exento (amigo) / Waived (friend)' : ''}`,
+        cantidad: personas * noches, unidad: 'noche', unitario: exento ? 0 : cuota, moneda: 'USD', importeCent: exento ? 0 : Math.round(cent(cuota) * personas * noches),
       });
     }
   }

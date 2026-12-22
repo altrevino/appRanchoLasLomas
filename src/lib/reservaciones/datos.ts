@@ -29,6 +29,7 @@ export interface Reservacion {
   acompanantes: number;
   ninos: number;
   noches_facturables: number | null;
+  exento_estancia?: boolean;
   especies: EspecieReservada[];
   servicios: ServicioReservado[];
   otros: CargoCuenta[];

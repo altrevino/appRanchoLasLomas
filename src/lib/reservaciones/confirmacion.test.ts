@@ -103,3 +103,13 @@ test('saldo a favor: el anticipo de un ejemplar no aprovechado no paga estancia'
   const l = calcularCuenta({ ...base, pagos: [{ ...pagos[0], concepto: 'liquidacion' }], animales: [{ especie: 'venado', puntuacion: null, cobrar: false }] }, TARIFAS_INICIALES);
   assert.equal(l.favor, 0);
 });
+
+test('amigo: la estancia queda en $0 con la nota y lo demás se cobra', async () => {
+  const { cuentaDeReservacion } = await import('./calculo.ts');
+  const amigo = { ...r, exento_estancia: true, especies: [{ especie: 'oryx_cimitarra', cantidad: 1, objetivo: null, notas: '' }] };
+  const c = cuentaDeReservacion(amigo, TARIFAS_INICIALES, []);
+  const est = c.lineas.filter((l) => l.grupo === 'estancia');
+  assert.ok(est.length > 0);
+  assert.ok(est.every((l) => l.importe === 0 && l.unitario === 0 && /Exento \(amigo\)/.test(l.detalle ?? '')));
+  assert.equal(c.total.USD, 3500);
+});

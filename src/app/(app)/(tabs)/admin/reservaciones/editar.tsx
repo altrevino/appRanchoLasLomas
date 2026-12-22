@@ -72,6 +72,7 @@ export default function EditarReservacion() {
   const [llegada, setLlegada] = useState('');
   const [salida, setSalida] = useState('');
   const [ajustarNoches, setAjustarNoches] = useState(false);
+  const [exento, setExento] = useState(false);
   const [noches, setNoches] = useState('');
   const [cazadores, setCazadores] = useState('1');
   const [acompanantes, setAcompanantes] = useState('0');
@@ -110,6 +111,7 @@ export default function EditarReservacion() {
         setLlegada(fechaCorta(r.llegada));
         setSalida(fechaCorta(r.salida));
         setAjustarNoches(r.noches_facturables != null);
+        setExento(!!r.exento_estancia);
         setNoches(r.noches_facturables != null ? String(r.noches_facturables) : '');
         setCazadores(String(r.cazadores));
         setAcompanantes(String(r.acompanantes));
@@ -173,6 +175,7 @@ export default function EditarReservacion() {
     acompanantes: personas[1] || 0,
     ninos: personas[2] || 0,
     noches_facturables: nNoches != null && Number.isFinite(nNoches) ? nNoches : null,
+    exento_estancia: exento,
     especies: especiesLimpias,
     servicios: serviciosLimpios.filter((s) => s.cantidad > 0),
     otros: otrosLimpios.filter((o) => o.concepto || o.monto),
@@ -211,6 +214,7 @@ export default function EditarReservacion() {
       cargada.acompanantes !== datos.acompanantes ||
       cargada.ninos !== datos.ninos ||
       cargada.noches_facturables !== datos.noches_facturables ||
+      !!cargada.exento_estancia !== datos.exento_estancia ||
       JSON.stringify(cargada.especies.map((e) => [e.especie, e.cantidad, e.objetivo])) !== JSON.stringify(datos.especies.map((e) => [e.especie, e.cantidad, e.objetivo])));
   const reagenda = !!cargada && (cargada.estatus === 'confirmada' || cargada.estatus === 'reagendada') && (cargada.llegada !== datos.llegada || cargada.salida !== datos.salida);
 
@@ -291,6 +295,19 @@ export default function EditarReservacion() {
           </Opcion>
         </View>
         {ajustarNoches ? <Campo etiqueta="Noches facturables" value={noches} onChangeText={setNoches} keyboardType="decimal-pad" /> : null}
+        <View style={estilos.opciones}>
+          <Opcion activa={!exento} onPress={() => setExento(false)}>
+            Cobrar estancia
+          </Opcion>
+          <Opcion activa={exento} onPress={() => setExento(true)}>
+            Amigo: sin cuota diaria
+          </Opcion>
+        </View>
+        {exento ? (
+          <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+            La estancia aparece en $0 con la nota «Exento (amigo)». Trofeos y servicios se cobran normal.
+          </Text>
+        ) : null}
         {encimadas.length ? (
           <Aviso tono="alerta">{`Se encima con ${encimadas.map((o) => `${o.folio} (${o.cazador.nombre}, ${fechaCorta(o.llegada)} al ${fechaCorta(o.salida)})`).join('; ')}.`}</Aviso>
         ) : null}

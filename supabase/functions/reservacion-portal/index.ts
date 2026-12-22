@@ -101,7 +101,7 @@ interface Fila {
   cazador: { nombre: string } | null;
 }
 const COLUMNAS =
-  'id, folio, llegada, salida, cazadores, acompanantes, ninos, noches_facturables, especies, servicios, otros, descuentos, anticipo_acordado, anticipo_moneda, tarifas, estatus, cazador:cazadores!reservaciones_cazador_id_fkey(nombre)';
+  'id, folio, llegada, salida, cazadores, acompanantes, ninos, noches_facturables, exento_estancia, especies, servicios, otros, descuentos, anticipo_acordado, anticipo_moneda, tarifas, estatus, cazador:cazadores!reservaciones_cazador_id_fkey(nombre)';
 
 async function porToken(sb: SupabaseClient, token: unknown): Promise<Fila | null> {
   if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return null;

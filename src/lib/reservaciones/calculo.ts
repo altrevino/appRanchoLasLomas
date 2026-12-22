@@ -43,6 +43,8 @@ export interface ServicioReservado {
 }
 
 export interface DatosCuentaReservacion {
+  /** amigos: sin cuota diaria de estancia */
+  exento_estancia?: boolean;
   llegada: string;
   salida: string;
   cazadores: number;
@@ -74,6 +76,7 @@ export function entradaDeReservacion(r: DatosCuentaReservacion, pagos: PagoCuent
     noches_acompanante: n,
     ninos: r.ninos,
     noches_nino: n,
+    exento_estancia: !!r.exento_estancia,
     animales: r.especies.map((e) => ({
       especie: e.especie,
       cantidad: e.cantidad,
