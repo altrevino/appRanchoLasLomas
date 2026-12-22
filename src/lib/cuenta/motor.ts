@@ -229,6 +229,19 @@ function aplicadoCent(p: PagoCuenta): number {
 }
 export const importeAplicado = (p: PagoCuenta) => pesos(aplicadoCent(p));
 
+/**
+ * Relación del tipo de cambio aplicado a un pago convertido, para desgloses:
+ * "$10,000.00 MXN ÷ 19.9452 (FIX Banxico 22/12/2026) = $501.37 USD".
+ * null si el pago no se convirtió.
+ */
+export function textoConversion(p: PagoCuenta & { tc_fuente?: string | null; tc_fecha?: string | null }): string | null {
+  if (p.moneda === p.aplica_a || !p.tipo_cambio) return null;
+  const op = p.moneda === 'MXN' ? '÷' : '×';
+  const fecha = p.tc_fecha ? ` ${p.tc_fecha.slice(8, 10)}/${p.tc_fecha.slice(5, 7)}/${p.tc_fecha.slice(0, 4)}` : '';
+  const fuente = p.tc_fuente ? ` (${p.tc_fuente}${fecha})` : fecha ? ` (${fecha.trim()})` : '';
+  return `${dinero(p.importe, p.moneda)} ${op} ${p.tipo_cambio.toFixed(4)}${fuente} = ${dinero(importeAplicado(p), p.aplica_a)}`;
+}
+
 const nochesTxt = (n: number) => `${n % 1 ? n.toFixed(1) : n} ${n === 1 ? 'noche' : 'noches'}`;
 
 export function calcularCuenta(e: EntradaCuenta, t: Tarifas): Cuenta {

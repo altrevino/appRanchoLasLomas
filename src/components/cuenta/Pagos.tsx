@@ -4,7 +4,7 @@
  */
 import * as DocumentPicker from 'expo-document-picker';
 import * as Linking from 'expo-linking';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   anularPago,
@@ -22,7 +22,8 @@ import {
   type MetodoPago,
   type Pago,
 } from '../../lib/cuenta/pagos';
-import { dinero, type Moneda } from '../../lib/cuenta/motor';
+import { dinero, importeAplicado, textoConversion, type Moneda } from '../../lib/cuenta/motor';
+import { traerTipoCambio } from '../../lib/salida/tipos';
 import { mensajeDeError } from '../../lib/supabase';
 import { borde, espacio, radio, temas, tipografia } from '../../theme';
 import { fechaAIso } from '../bitacora/Trofeo';
@@ -106,11 +107,9 @@ export function PagosExpediente({
                 <Text style={[tipografia.cuerpoFuerte, { color: t.texto, textDecorationLine: anulado ? 'line-through' : 'none' }]}>
                   {`${nombreConcepto(p.concepto)} · ${dinero(p.importe, p.moneda)}`}
                 </Text>
-                <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
-                  {`${corta(p.fecha)} · ${nombreMetodo(p.metodo)}${convertido ? ` · aplicado a ${p.aplica_a} a TC ${p.tipo_cambio?.toFixed(4)}` : ''}`}
-                </Text>
-                {convertido && aplicados && !anulado ? (
-                  <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{`Abona ${dinero(aplicados[i] ?? 0, p.aplica_a)}`}</Text>
+                <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{`${corta(p.fecha)} · ${nombreMetodo(p.metodo)}`}</Text>
+                {convertido ? (
+                  <Text style={[tipografia.secundario, { color: t.texto }]}>{`Abona ${textoConversion(p)}`}</Text>
                 ) : null}
                 {p.notas ? <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{p.notas}</Text> : null}
                 {anulado ? <Text style={[tipografia.secundario, { color: t.error }]}>{`Anulado: ${p.anulado_motivo}`}</Text> : null}
@@ -180,8 +179,36 @@ function FormularioPago({
   const [concepto, setConcepto] = useState<ConceptoPago>(conceptoInicial);
   const [importe, setImporte] = useState('');
   const [moneda, setMoneda] = useState<Moneda>('USD');
-  const [aplicaA, setAplicaA] = useState<Moneda>('USD');
-  const [tc, setTc] = useState(tipoCambio ? tipoCambio.toFixed(4) : '');
+  // Todo se abona al saldo en dólares; un pago en pesos se convierte con el FIX del día del pago.
+  const aplicaA: Moneda = 'USD';
+  const [tc, setTc] = useState('');
+  const [tcFuente, setTcFuente] = useState<string | null>(null);
+  const [tcFecha, setTcFecha] = useState<string | null>(null);
+  const [buscandoTc, setBuscandoTc] = useState(false);
+  const isoPago = fechaAIso(fecha);
+
+  useEffect(() => {
+    if (moneda !== 'MXN' || !isoPago) return;
+    let vivo = true;
+    Promise.resolve()
+      .then(() => vivo && setBuscandoTc(true))
+      .then(() => traerTipoCambio(isoPago))
+      .then((r) => {
+        if (!vivo) return;
+        setTc(r.valor.toFixed(4));
+        setTcFuente(r.fuente);
+        setTcFecha(r.fecha);
+      })
+      .catch(() => {
+        if (!vivo) return;
+        setTcFuente('Manual');
+        setTcFecha(isoPago);
+      })
+      .finally(() => vivo && setBuscandoTc(false));
+    return () => {
+      vivo = false;
+    };
+  }, [moneda, isoPago]);
   const [metodo, setMetodo] = useState<MetodoPago>('transferencia');
   const [notas, setNotas] = useState('');
   const [archivo, setArchivo] = useState<ArchivoElegido | null>(null);
@@ -206,7 +233,7 @@ function FormularioPago({
     const nTc = numero(tc);
     if (!iso) return setError('Revisa la fecha (dd/mm/aaaa).');
     if (!(n > 0)) return setError('Escribe el importe.');
-    if (moneda !== aplicaA && !(nTc > 0)) return setError('Escribe el tipo de cambio del pago.');
+    if (moneda !== aplicaA && !(nTc > 0)) return setError('Escribe el tipo de cambio (FIX) del día del pago.');
     setGuardando(true);
     try {
       const ruta = archivo ? await subirComprobante(archivo) : null;
@@ -220,6 +247,8 @@ function FormularioPago({
         moneda,
         aplica_a: aplicaA,
         tipo_cambio: moneda === aplicaA ? null : nTc,
+        tc_fuente: moneda === aplicaA ? null : tcFuente ?? 'Manual',
+        tc_fecha: moneda === aplicaA ? null : tcFecha ?? iso,
         metodo,
         comprobante_path: ruta,
         notas: notas.trim() || null,
@@ -248,30 +277,33 @@ function FormularioPago({
         </View>
         <View style={[estilos.opciones, { alignItems: 'flex-end' }]}>
           {MONEDAS.map((m) => (
-            <Opcion key={m} activa={moneda === m} onPress={() => (setMoneda(m), setAplicaA(m))}>
+            <Opcion key={m} activa={moneda === m} onPress={() => setMoneda(m)}>
               {m}
             </Opcion>
           ))}
         </View>
       </View>
-      <View style={{ gap: espacio.xs }}>
-        <Etiqueta>Se abona al saldo en</Etiqueta>
-        <View style={estilos.opciones}>
-          {MONEDAS.map((m) => (
-            <Opcion key={m} activa={aplicaA === m} onPress={() => setAplicaA(m)}>
-              {m}
-            </Opcion>
-          ))}
+      {moneda === 'MXN' ? (
+        <View style={{ gap: espacio.xs }}>
+          <Campo
+            etiqueta="Tipo de cambio del día del pago (pesos por dólar)"
+            value={tc}
+            onChangeText={(v) => (setTc(v), setTcFuente('Manual'), setTcFecha(isoPago))}
+            keyboardType="decimal-pad"
+            ayuda={
+              buscandoTc
+                ? 'Buscando el FIX de esa fecha…'
+                : tcFuente && tcFecha
+                  ? `${tcFuente} del ${corta(tcFecha)}. Se guarda con el pago y no cambia después.`
+                  : 'Se guarda con el pago y no cambia después.'
+            }
+          />
+          {numero(importe) > 0 && numero(tc) > 0 ? (
+            <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>
+              {`Abona ${dinero(importeAplicado({ importe: numero(importe), moneda: 'MXN', aplica_a: 'USD', tipo_cambio: numero(tc) }), 'USD')} al saldo en dólares`}
+            </Text>
+          ) : null}
         </View>
-      </View>
-      {moneda !== aplicaA ? (
-        <Campo
-          etiqueta="Tipo de cambio del pago (pesos por dólar)"
-          value={tc}
-          onChangeText={setTc}
-          keyboardType="decimal-pad"
-          ayuda="Se guarda con el pago y no cambia después."
-        />
       ) : null}
       <View style={estilos.opciones}>
         {METODOS_PAGO.map((m) => (

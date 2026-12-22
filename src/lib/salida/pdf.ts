@@ -4,7 +4,7 @@
  */
 import { jsPDF } from 'jspdf';
 import { aPagoCuenta, nombreConcepto, type Pago } from '../cuenta/pagos';
-import { cuentaDeFicha, dinero, folioSalida, saldoUnico, type Animal, type Cargo, type Linea, type Moneda, type Servicio, type Tarifas } from './calculo';
+import { cuentaDeFicha, dinero, folioSalida, saldoUnico, textoConversion, type Animal, type Cargo, type Linea, type Moneda, type Servicio, type Tarifas } from './calculo';
 
 export interface DatosPdfSalida {
   folio: number;
@@ -164,14 +164,15 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   const listaPagos: { k: string; v: string }[] = [
     ...(anteriores ? [{ k: 'Anticipo / Deposit', v: dinero(d.anticipo, d.anticipo_moneda) }] : []),
     ...pagos.map((p) => ({
-      k: `${corta(p.fecha)}  ${nombreConcepto(p.concepto)}${p.moneda !== p.aplica_a ? `  (${dinero(p.importe, p.moneda)} a TC ${p.tipo_cambio?.toFixed(4)})` : ''}`,
+      k: `${corta(p.fecha)}  ${nombreConcepto(p.concepto)}${p.moneda !== p.aplica_a ? `  ·  ${textoConversion(p)}` : ''}`,
       v: '',
     })),
   ];
 
   // Ajuste para que todo quepa en una hoja
   const notas = d.notas ? (doc.splitTextToSize(d.notas, UTIL) as string[]) : [];
-  const unico = saldoUnico(c.saldo, d.tipo_cambio);
+  const conPesos = !!(c.total.MXN || c.pagado.MXN || c.saldo.MXN);
+  const unico = c.saldo.MXN ? saldoUnico(c.saldo, d.tipo_cambio) : null;
   const altoResumen = 36 + (listaPagos.length ? 5 + listaPagos.length * 4.2 : 0) + (unico ? 13 : 0);
   const base = (h: number) => h + 0.6 + renglones.reduce((a, r) => a + h + (r.detalle ? 3.6 : 0), 0);
   let fila = 7;
@@ -211,7 +212,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   y += 6;
 
   // Resumen: total, anticipo y saldo en las dos monedas (ancho completo)
-  const colUsd = ANCHO - M - 58;
+  const colUsd = conPesos ? ANCHO - M - 58 : ANCHO - M - 4;
   const colMxn = ANCHO - M - 4;
   doc.setFillColor(TARJETA[0], TARJETA[1], TARJETA[2]);
   doc.setDrawColor(ARENA[0], ARENA[1], ARENA[2]);
@@ -221,7 +222,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   color(ARENA_TEXTO);
   doc.text('RESUMEN / SUMMARY', M + 4, y + 6);
   doc.text('USD', colUsd, y + 6, { align: 'right' });
-  doc.text('MXN', colMxn, y + 6, { align: 'right' });
+  if (conPesos) doc.text('MXN', colMxn, y + 6, { align: 'right' });
   let yr = y + 13;
   const filaR = (k: string, a: string, b: string) => {
     letra(9.5);
@@ -230,7 +231,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
     letra(10.5, true);
     color(TEXTO);
     doc.text(a, colUsd, yr, { align: 'right' });
-    doc.text(b, colMxn, yr, { align: 'right' });
+    if (conPesos) doc.text(b, colMxn, yr, { align: 'right' });
     yr += 6.5;
   };
   filaR('Total', sinMoneda(dinero(c.total.USD, 'USD')), sinMoneda(dinero(c.total.MXN, 'MXN')));
@@ -256,7 +257,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   doc.setFont(titulo, titulo === 'Cinzel' ? 'normal' : 'bold');
   doc.setFontSize(16);
   doc.text(sinMoneda(dinero(c.saldo.USD, 'USD')), colUsd, yr + 0.5, { align: 'right' });
-  doc.text(sinMoneda(dinero(c.saldo.MXN, 'MXN')), colMxn, yr + 0.5, { align: 'right' });
+  if (conPesos) doc.text(sinMoneda(dinero(c.saldo.MXN, 'MXN')), colMxn, yr + 0.5, { align: 'right' });
   if (unico) {
     yr += 5;
     linea(M + 4, yr, ANCHO - M - 4, yr, ARENA, 0.3);
@@ -274,7 +275,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   color(SECUNDARIO);
   doc.text(
     doc.splitTextToSize(
-      'Los saldos en dólares y en pesos son independientes; un pago en otra moneda se convierte con el tipo de cambio de ese pago.  ·  USD and MXN balances are separate; a payment in the other currency is converted at its own exchange rate.',
+      'Los pagos en pesos se convierten a dólares con el tipo de cambio (FIX) del día de cada pago.  ·  Payments in MXN are converted to USD at the exchange rate (FIX) of each payment date.',
       UTIL,
     ) as string[],
     M,

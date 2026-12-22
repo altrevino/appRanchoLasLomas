@@ -62,8 +62,10 @@ export function ResumenCuenta({
   /** de dónde salió el tipo de cambio (p. ej. "FIX Banxico del 22/12/2026") */
   fuenteTipoCambio?: string;
 }) {
-  const monedas: Moneda[] = ['USD', 'MXN'];
-  const unico = tipoCambio ? saldoUnico(cuenta.saldo, tipoCambio) : null;
+  // Sin importes en pesos, todo se muestra en una sola columna de dólares.
+  const conPesos = !!(cuenta.total.MXN || cuenta.pagado.MXN || cuenta.saldo.MXN);
+  const monedas: Moneda[] = conPesos ? ['USD', 'MXN'] : ['USD'];
+  const unico = tipoCambio && cuenta.saldo.MXN ? saldoUnico(cuenta.saldo, tipoCambio) : null;
   return (
     <View style={estilos.resumen} accessibilityLabel={titulo}>
       <View style={estilos.filaResumen}>
@@ -75,10 +77,10 @@ export function ResumenCuenta({
           </Text>
         ))}
       </View>
-      <FilaResumen k="Total" v={cuenta.total} />
-      <FilaResumen k={etiquetaPagado} v={{ USD: -cuenta.pagado.USD, MXN: -cuenta.pagado.MXN }} />
+      <FilaResumen k="Total" v={cuenta.total} monedas={monedas} />
+      <FilaResumen k={etiquetaPagado} v={{ USD: -cuenta.pagado.USD, MXN: -cuenta.pagado.MXN }} monedas={monedas} />
       <Filete />
-      <FilaResumen k={etiquetaSaldo} v={cuenta.saldo} fuerte />
+      <FilaResumen k={etiquetaSaldo} v={cuenta.saldo} fuerte monedas={monedas} />
       {unico ? (
         <View style={estilos.unico} accessibilityLabel={`${etiquetaSaldo} total`}>
           <Text style={[tipografia.etiqueta, { color: t.acentoTexto }]}>{`${etiquetaSaldo} total`}</Text>
@@ -93,19 +95,22 @@ export function ResumenCuenta({
   );
 }
 
-function FilaResumen({ k, v, fuerte = false }: { k: string; v: Record<Moneda, number>; fuerte?: boolean }) {
+function FilaResumen({ k, v, fuerte = false, monedas }: { k: string; v: Record<Moneda, number>; fuerte?: boolean; monedas: Moneda[] }) {
   const { width } = useWindowDimensions();
   const estilo = fuerte ? tipografia.cuerpoFuerte : tipografia.secundario;
   const color = fuerte ? t.titulo : t.texto;
-  const apilar = fuerte && width < 400;
+  const apilar = fuerte && width < 400 && monedas.length > 1;
   const etiqueta = <Text style={[estilo, { color: fuerte ? t.titulo : t.textoSecundario, flex: 1 }]}>{k}</Text>;
   return (
     <View style={{ gap: espacio.xs }}>
       {apilar ? etiqueta : null}
       <View style={estilos.filaResumen}>
         {apilar ? <View style={{ flex: 1 }} /> : etiqueta}
-        <Text numberOfLines={1} style={[estilo, estilos.col, { color }]}>{sin(dinero(v.USD, 'USD'))}</Text>
-        <Text numberOfLines={1} style={[estilo, estilos.col, { color }]}>{sin(dinero(v.MXN, 'MXN'))}</Text>
+        {monedas.map((m) => (
+          <Text key={m} numberOfLines={1} style={[estilo, estilos.col, { color }]}>
+            {sin(dinero(v[m], m))}
+          </Text>
+        ))}
       </View>
     </View>
   );

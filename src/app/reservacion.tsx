@@ -219,18 +219,18 @@ export default function PortalReservacion() {
           <View style={estilos.tarjeta}>
             <Etiqueta>Pagos recibidos</Etiqueta>
             {d.pagos.map((p, i) => (
-              <View key={i} style={estilos.dato}>
-                <Text style={[tipografia.cuerpo, { color: t.texto, flex: 1 }]}>{`${p.fecha.slice(8, 10)}/${p.fecha.slice(5, 7)}/${p.fecha.slice(0, 4)} · ${p.concepto}`}</Text>
-                <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>
-                  {dinero(p.importe, p.moneda)}
-                  {p.moneda !== p.aplica_a ? ` (abona ${dinero(p.aplicado, p.aplica_a)})` : ''}
-                </Text>
+              <View key={i} style={{ gap: espacio.xxs }}>
+                <View style={estilos.dato}>
+                  <Text style={[tipografia.cuerpo, { color: t.texto, flex: 1 }]}>{`${p.fecha.slice(8, 10)}/${p.fecha.slice(5, 7)}/${p.fecha.slice(0, 4)} · ${p.concepto}`}</Text>
+                  <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>{dinero(p.aplicado, p.aplica_a)}</Text>
+                </View>
+                {p.conversion ? <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>{p.conversion}</Text> : null}
               </View>
             ))}
           </View>
         ) : null}
         <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
-          {`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los saldos en dólares y en pesos son independientes.`}
+          {`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los pagos en pesos se convierten a dólares con el FIX del día de cada pago.`}
         </Text>
         {d.aclaraciones.map((a) => (
           <Text key={a} style={[tipografia.secundario, { color: t.textoSecundario }]}>{`«${a}»`}</Text>

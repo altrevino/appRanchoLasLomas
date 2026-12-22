@@ -12,7 +12,9 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 
 -- Catálogo y tarifas
 select pg_temp.afirmar((select count(*) = 5 from public.especies where activa), 'catálogo inicial: 5 especies');
-select pg_temp.afirmar((select precio = 1000 and moneda = 'MXN' from public.servicios limit 1), 'servicio de descopinado en MXN');
+select pg_temp.afirmar((select precio = 50 and moneda = 'USD' from public.servicios limit 1), 'servicio de descopinado: 50 USD por animal');
+select pg_temp.afirmar((select texto like '%$50 USD por animal.%' from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos vigentes con el precio nuevo');
+select pg_temp.afirmar((select count(*) = 2 from public.documentos_legales where tipo = 'terminos'), 'la versión anterior de los términos se conserva');
 select pg_temp.afirmar((select (valores ->> 'cuota_nino')::int = 100 and (valores ->> 'venado_pulgada_premium')::int = 150
                         and (valores ->> 'venado_premium_desde')::int = 200 from public.tarifas), 'tarifas: niño 100, premium 150 desde 200');
 select pg_temp.afirmar((select jsonb_array_length(public.tarifas_vigentes() -> 'especies') = 5), 'la copia de tarifas lleva las especies');

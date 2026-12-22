@@ -12,6 +12,8 @@ export interface PagoFichaPortal {
   moneda: Moneda;
   aplica_a: Moneda;
   tipo_cambio: number | null;
+  tc_fuente: string | null;
+  tc_fecha: string | null;
 }
 
 export interface FichaPortal {
@@ -50,6 +52,8 @@ export function portalFicha(f: any, pagos: any[]): FichaPortal {
     moneda: p.moneda,
     aplica_a: p.aplica_a,
     tipo_cambio: p.tipo_cambio == null ? null : n(p.tipo_cambio),
+    tc_fuente: p.tc_fuente ?? null,
+    tc_fecha: p.tc_fecha ?? null,
   }));
   const ficha = {
     folio: n(f.folio),

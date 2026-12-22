@@ -5,7 +5,7 @@
  * Lo usan la función del portal (Deno) y la app. Por eso no importa nada
  * fuera del motor, y el PDF recibe el constructor de jsPDF y los recursos.
  */
-import { formatoBC, dinero, especieDe, estancia, importeAplicado, saldoUnico, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
+import { formatoBC, dinero, especieDe, estancia, importeAplicado, saldoUnico, textoConversion, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
 import { cuentaDeReservacion, NOMBRE_ESTATUS, nochesFacturables, type DatosCuentaReservacion, type EstatusReservacion } from './calculo.ts';
 
 export const SERVICIOS_INCLUIDOS = [
@@ -42,6 +42,8 @@ export interface PagoPortal {
   moneda: Moneda;
   aplica_a: Moneda;
   tipo_cambio: number | null;
+  tc_fuente?: string | null;
+  tc_fecha?: string | null;
   anulado: boolean;
 }
 
@@ -64,7 +66,16 @@ export interface DatosConfirmacion {
   total: Record<Moneda, number>;
   pagado: Record<Moneda, number>;
   saldo: Record<Moneda, number>;
-  pagos: { fecha: string; concepto: string; importe: number; moneda: Moneda; aplica_a: Moneda; aplicado: number }[];
+  pagos: {
+    fecha: string;
+    concepto: string;
+    importe: number;
+    moneda: Moneda;
+    aplica_a: Moneda;
+    aplicado: number;
+    /** relación del FIX aplicado, si el pago se convirtió */
+    conversion?: string | null;
+  }[];
   anticipo_sugerido: { importe: number; moneda: Moneda };
   /** tipo de cambio del día para el saldo único (informativo) */
   tipo_cambio?: { valor: number; fuente: string } | null;
@@ -124,6 +135,7 @@ export function armarConfirmacion(
       moneda: p.moneda,
       aplica_a: p.aplica_a,
       aplicado: importeAplicado(p),
+      conversion: textoConversion(p),
     })),
     anticipo_sugerido: { importe: r.anticipo_acordado, moneda: r.anticipo_moneda },
     tipo_cambio: tipoCambio,
@@ -392,8 +404,9 @@ export function generarPdfConfirmacion(
   const unico = d.tipo_cambio ? saldoUnico(d.saldo, d.tipo_cambio.valor) : null;
   const altoResumen = 30 + d.pagos.length * 4.4 + (unico ? 14 : 0);
   espacio(altoResumen + 4);
-  const colUsd = ANCHO - M - 58;
+  const conPesos = !!(d.total.MXN || d.pagado.MXN || d.saldo.MXN);
   const colMxn = ANCHO - M - 4;
+  const colUsd = conPesos ? ANCHO - M - 58 : colMxn;
   doc.setFillColor(TARJETA[0], TARJETA[1], TARJETA[2]);
   doc.setDrawColor(ARENA[0], ARENA[1], ARENA[2]);
   doc.setLineWidth(0.3);
@@ -402,7 +415,7 @@ export function generarPdfConfirmacion(
   color(ARENA_TEXTO);
   doc.text('RESUMEN ESTIMADO', M + 4, y + 6);
   doc.text('USD', colUsd, y + 6, { align: 'right' });
-  doc.text('MXN', colMxn, y + 6, { align: 'right' });
+  if (conPesos) doc.text('MXN', colMxn, y + 6, { align: 'right' });
   let yr = y + 12.5;
   const sin = (s: string) => s.replace(/ (USD|MXN)$/, '');
   const fila = (k: string, a: number, b: number, fuerte = false) => {
@@ -412,7 +425,7 @@ export function generarPdfConfirmacion(
     letra(fuerte ? 11 : 10, true);
     color(fuerte ? BOSQUE : TEXTO);
     doc.text(sin(dinero(a, 'USD')), colUsd, yr, { align: 'right' });
-    doc.text(sin(dinero(b, 'MXN')), colMxn, yr, { align: 'right' });
+    if (conPesos) doc.text(sin(dinero(b, 'MXN')), colMxn, yr, { align: 'right' });
     yr += 6;
   };
   fila('Total estimado', d.total.USD, d.total.MXN);
@@ -421,7 +434,7 @@ export function generarPdfConfirmacion(
     letra(7.5);
     color(SECUNDARIO);
     const fecha = `${p.fecha.slice(8, 10)}/${p.fecha.slice(5, 7)}/${p.fecha.slice(0, 4)}`;
-    doc.text(`${fecha}  ${p.concepto}${p.moneda !== p.aplica_a ? `  (${dinero(p.importe, p.moneda)})` : ''}`, M + 8, yr - 1.5);
+    doc.text(`${fecha}  ${p.concepto}${p.conversion ? `  ·  ${p.conversion}` : p.moneda !== p.aplica_a ? `  (${dinero(p.importe, p.moneda)})` : ''}`, M + 8, yr - 1.5);
     doc.text(sin(dinero(p.aplicado, p.aplica_a)), p.aplica_a === 'USD' ? colUsd : colMxn, yr - 1.5, { align: 'right' });
     yr += 4.4;
   }
@@ -440,7 +453,7 @@ export function generarPdfConfirmacion(
     doc.text(`Tipo de cambio ${d.tipo_cambio.valor.toFixed(4)} pesos por dólar (${d.tipo_cambio.fuente}); el definitivo es el de la Ficha de Salida.`, M + 4, yr + 4.5);
   }
   y += altoResumen + 5;
-  parrafo(`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los saldos en dólares y en pesos son independientes.`, 8, false, SECUNDARIO);
+  parrafo(`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los pagos en pesos se convierten a dólares con el FIX del día de cada pago.`, 8, false, SECUNDARIO);
   y += 1.5;
   for (const a of d.aclaraciones) {
     parrafo(`«${a}»`, 8, false, SECUNDARIO);

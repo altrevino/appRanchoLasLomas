@@ -59,3 +59,12 @@ test('saldo único: dólares más pesos convertidos al tipo de cambio', async ()
   assert.deepEqual(saldoUnico({ USD: 0, MXN: 1800 }, 18), { USD: 100, MXN: 1800 });
   assert.equal(saldoUnico({ USD: 1, MXN: 1 }, 0), null);
 });
+
+test('el pago en pesos muestra la relación del FIX aplicado', async () => {
+  const { textoConversion } = await import('../cuenta/motor.ts');
+  assert.equal(
+    textoConversion({ importe: 10000, moneda: 'MXN', aplica_a: 'USD', tipo_cambio: 19.9452, tc_fuente: 'FIX Banxico', tc_fecha: '2026-12-22' }),
+    '$10,000.00 MXN ÷ 19.9452 (FIX Banxico 22/12/2026) = $501.37 USD',
+  );
+  assert.equal(textoConversion({ importe: 100, moneda: 'USD', aplica_a: 'USD', tipo_cambio: null }), null);
+});

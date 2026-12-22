@@ -139,7 +139,7 @@ async function tarifasDe(sb: SupabaseClient, f: Fila): Promise<Tarifas> {
 async function pagosDe(sb: SupabaseClient, id: string): Promise<PagoPortal[]> {
   const { data } = await sb
     .from('pagos')
-    .select('fecha, concepto, importe, moneda, aplica_a, tipo_cambio, anulado_at')
+    .select('fecha, concepto, importe, moneda, aplica_a, tipo_cambio, tc_fuente, tc_fecha, anulado_at')
     .eq('reservacion_id', id)
     .order('fecha')
     .order('creado_at');
@@ -150,6 +150,8 @@ async function pagosDe(sb: SupabaseClient, id: string): Promise<PagoPortal[]> {
     moneda: p.moneda,
     aplica_a: p.aplica_a,
     tipo_cambio: num(p.tipo_cambio),
+    tc_fuente: p.tc_fuente ?? null,
+    tc_fecha: p.tc_fecha ?? null,
     anulado: !!p.anulado_at,
   }));
 }
@@ -183,7 +185,7 @@ async function fichaPublicada(sb: SupabaseClient, id: string): Promise<FichaPort
   if (!data) return null;
   const { data: pagos } = await sb
     .from('pagos')
-    .select('fecha, concepto, importe, moneda, aplica_a, tipo_cambio, anulado_at')
+    .select('fecha, concepto, importe, moneda, aplica_a, tipo_cambio, tc_fuente, tc_fecha, anulado_at')
     .eq('reservacion_id', id)
     .is('anulado_at', null)
     .order('fecha')

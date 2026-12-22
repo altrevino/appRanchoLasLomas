@@ -53,7 +53,7 @@ export function Cargos({
           )}
         </View>
       ))}
-      {bloqueado ? null : <Agregar onPress={() => cambiar([...lista, { concepto: '', monto: '', moneda: 'MXN' }])}>{`Agregar ${nombre}`}</Agregar>}
+      {bloqueado ? null : <Agregar onPress={() => cambiar([...lista, { concepto: '', monto: '', moneda: 'USD' }])}>{`Agregar ${nombre}`}</Agregar>}
     </>
   );
 }

@@ -37,6 +37,10 @@ export interface Pago {
   moneda: Moneda;
   aplica_a: Moneda;
   tipo_cambio: number | null;
+  /** de dónde salió el tipo de cambio (FIX Banxico, DOF o Manual) */
+  tc_fuente: string | null;
+  /** fecha del tipo de cambio aplicado */
+  tc_fecha: string | null;
   metodo: MetodoPago;
   comprobante_path: string | null;
   notas: string | null;
@@ -45,7 +49,7 @@ export interface Pago {
   creado_at: string;
 }
 
-const COLUMNAS = 'id, reservacion_id, ficha_id, fecha, concepto, importe, moneda, aplica_a, tipo_cambio, metodo, comprobante_path, notas, anulado_at, anulado_motivo, creado_at';
+const COLUMNAS = 'id, reservacion_id, ficha_id, fecha, concepto, importe, moneda, aplica_a, tipo_cambio, tc_fuente, tc_fecha, metodo, comprobante_path, notas, anulado_at, anulado_motivo, creado_at';
 
 const normalizar = (p: Pago): Pago => ({ ...p, importe: Number(p.importe), tipo_cambio: p.tipo_cambio == null ? null : Number(p.tipo_cambio) });
 
@@ -80,6 +84,8 @@ export interface NuevoPago {
   moneda: Moneda;
   aplica_a: Moneda;
   tipo_cambio: number | null;
+  tc_fuente: string | null;
+  tc_fecha: string | null;
   metodo: MetodoPago;
   comprobante_path: string | null;
   notas: string | null;
