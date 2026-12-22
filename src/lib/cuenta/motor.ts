@@ -36,9 +36,9 @@ export interface Tarifas {
   venado_pulgada: number;
   venado_premium_desde?: number;
   venado_pulgada_premium?: number;
-  /** 'fijo' (por omisión): anticipo_por_ejemplar por cada animal; 'porcentaje': anticipo_porcentaje de su costo */
+  /** 'porcentaje' (por omisión, recomendado): anticipo_porcentaje del costo de cada animal; 'fijo': anticipo_por_ejemplar */
   anticipo_modo?: 'fijo' | 'porcentaje';
-  /** Anticipo fijo por ejemplar contratado (USD 1,500 según los términos) */
+  /** Anticipo fijo por ejemplar (solo con anticipo_modo 'fijo') */
   anticipo_por_ejemplar?: number;
   /** Anticipo como porcentaje del costo estimado de cada animal */
   anticipo_porcentaje?: number;
@@ -57,8 +57,7 @@ export const TARIFAS_INICIALES: Tarifas = {
   venado_pulgada: 100,
   venado_premium_desde: 200,
   venado_pulgada_premium: 150,
-  anticipo_modo: 'fijo',
-  anticipo_por_ejemplar: 1500,
+  anticipo_modo: 'porcentaje',
   anticipo_porcentaje: 15,
 };
 
@@ -173,6 +172,8 @@ export interface AnimalCuenta {
   /** false: no se cobra (contratado y no cazado) */
   cobrar?: boolean;
   etiqueta?: string;
+  /** puntuación objetivo de la reservación (octavos): base del anticipo del venado */
+  objetivo?: number | null;
 }
 export interface ServicioCuenta {
   nombre: string;
@@ -328,13 +329,22 @@ export function calcularCuenta(e: EntradaCuenta, t: Tarifas): Cuenta {
   });
   // Términos 7 y 15: el anticipo de cada ejemplar no aprovechado queda a favor.
   // Se cubren primero los aprovechados (impactado no recuperado cuenta como aprovechado).
+  // El anticipo de cada animal es el sugerido: porcentaje de su costo estimado
+  // (venado con la puntuación objetivo) o el monto fijo por ejemplar.
   let favor = 0;
-  const porEjemplar = (t.anticipo_modo ?? 'fijo') === 'fijo' ? cent(t.anticipo_por_ejemplar ?? 0) : 0;
-  const noAprovechados = e.animales.filter((a) => a.cobrar === false).reduce((n, a) => n + Math.max(1, Math.round(a.cantidad ?? 1)), 0);
-  if (porEjemplar > 0 && noAprovechados > 0) {
-    const aprovechados = e.animales.filter((a) => a.cobrar !== false).reduce((n, a) => n + Math.max(1, Math.round(a.cantidad ?? 1)), 0);
+  if (e.animales.some((a) => a.cobrar === false)) {
+    const fijo = t.anticipo_modo === 'fijo' && (t.anticipo_por_ejemplar ?? 0) > 0;
+    const pct = t.anticipo_porcentaje ?? ANTICIPO_PORCENTAJE;
+    const anticipoDe = (a: AnimalCuenta) => {
+      const n = Math.max(1, Math.round(a.cantidad ?? 1));
+      if (fijo) return cent(t.anticipo_por_ejemplar!) * n;
+      const esp = especieDe(a.especie, t);
+      const precio = esp.tipo === 'venado_bc' ? precioVenado(a.objetivo ?? a.puntuacion, t).precio : esp.precio;
+      return Math.round((cent(precio) * pct) / 100) * n;
+    };
+    const suma = (l: AnimalCuenta[]) => l.reduce((x, a) => x + anticipoDe(a), 0);
     const anticipos = e.pagos.filter((p) => !p.anulado && p.concepto === 'anticipo' && p.aplica_a === 'USD').reduce((n, p) => n + aplicadoCent(p), 0);
-    favor = Math.min(Math.max(anticipos - porEjemplar * aprovechados, 0), porEjemplar * noAprovechados);
+    favor = Math.min(Math.max(anticipos - suma(e.animales.filter((a) => a.cobrar !== false)), 0), suma(e.animales.filter((a) => a.cobrar === false)));
   }
   return {
     lineas,
@@ -375,7 +385,7 @@ export interface AnticipoSugerido {
  * estimado de cada animal buscado. No incluye estancia, servicios ni cargos.
  */
 export function anticipoSugerido(cuenta: Cuenta, t: Tarifas): AnticipoSugerido {
-  const fijo = (t.anticipo_modo ?? 'fijo') === 'fijo' && (t.anticipo_por_ejemplar ?? 0) > 0;
+  const fijo = t.anticipo_modo === 'fijo' && (t.anticipo_por_ejemplar ?? 0) > 0;
   const porcentaje = t.anticipo_porcentaje ?? ANTICIPO_PORCENTAJE;
   const detalle = cuenta.lineas
     .filter((l) => GRUPOS_ANIMAL.includes(l.grupo) && l.moneda === 'USD' && l.importe > 0)

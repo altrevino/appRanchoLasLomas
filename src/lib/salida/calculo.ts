@@ -74,6 +74,7 @@ export function entradaDeFicha(f: Ficha, pagos: PagoCuenta[]): EntradaCuenta {
       especie: a.especie,
       cantidad: 1,
       puntuacion: a.puntuacion,
+      objetivo: a.objetivo ?? null,
       cobrar: cobrable(a),
       etiqueta: a.estado === 'impactado' ? 'Impactado no recuperado (puntuación estimada)' : undefined,
     })),

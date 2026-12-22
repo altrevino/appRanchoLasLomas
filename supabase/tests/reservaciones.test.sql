@@ -17,8 +17,8 @@ select pg_temp.afirmar((select texto like '%tarifa conjunta de USD 50 por ejempl
 select pg_temp.afirmar((select count(*) = 3 from public.documentos_legales where tipo = 'terminos'), 'las versiones anteriores de los términos se conservan');
 select pg_temp.afirmar((select texto like '# RANCHO LAS LOMAS%' and texto like '%**USD 1,500 por ejemplar contratado**%' and texto like '%saldo a favor durante los siguientes 12 meses%'
                         from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos definitivos del rancho vigentes');
-select pg_temp.afirmar((select valores ->> 'anticipo_modo' = 'fijo' and (valores ->> 'anticipo_por_ejemplar')::int = 1500 and (valores ->> 'anticipo_porcentaje')::int = 15
-                        from public.tarifas where id = 1), 'anticipo: USD 1,500 por ejemplar (porcentaje como alternativa)');
+select pg_temp.afirmar((select valores ->> 'anticipo_modo' = 'porcentaje' and not valores ? 'anticipo_por_ejemplar' and (valores ->> 'anticipo_porcentaje')::int = 15
+                        from public.tarifas where id = 1), 'anticipo sugerido: 15 % de cada especie');
 select pg_temp.afirmar((select (valores ->> 'cuota_nino')::int = 100 and (valores ->> 'venado_pulgada_premium')::int = 150
                         and (valores ->> 'venado_premium_desde')::int = 200 from public.tarifas), 'tarifas: niño 100, premium 150 desde 200');
 select pg_temp.afirmar((select jsonb_array_length(public.tarifas_vigentes() -> 'especies') = 5), 'la copia de tarifas lleva las especies');

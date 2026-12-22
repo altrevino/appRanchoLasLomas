@@ -241,11 +241,11 @@ Cada ficha recibe un folio (S-001, S-002…). **Admin → Tarifas** cambia los p
 Administración → Reservaciones.
 
 - **Alta:** cazador, fechas, personas, especies buscadas (venado con su puntuación objetivo), servicios y cargos. El costo estimado se calcula con las tarifas vigentes; al confirmar, las tarifas quedan guardadas con la reservación.
-- **Anticipo:** USD 1,500 por ejemplar contratado (términos, sección 2). Se puede ajustar en cada reservación. En Tarifas se cambia el monto, o se pone en 0 para usar un porcentaje del costo de cada animal.
+- **Anticipo:** se recomienda el 15 % del costo estimado de cada especie seleccionada (venado con su puntuación objetivo). Se puede ajustar en cada reservación; el porcentaje se cambia en Tarifas.
 - **Pagos:** todo se maneja en dólares. Un pago en pesos se convierte con el FIX del día del pago, y el desglose muestra la conversión (pesos ÷ FIX = dólares) al cliente y al rancho.
 - **Enlace del cliente:** desde el expediente se genera un enlace privado (`/reservacion#…`). Ahí el cliente ve su reservación, los términos y el aviso de privacidad, firma en pantalla y descarga el PDF. El servidor genera el PDF firmado y guarda su huella SHA-256. Si cambian fechas, personas o especies, la firma anterior se conserva y se pide una nueva.
 - **Términos y aviso:** Administración → Documentos legales. Cada cambio guarda una versión nueva y conserva las anteriores. El texto acepta formato sencillo: `#` títulos, `- ` listas, tablas con `|` y `**negritas**`. Sin aviso de privacidad el cliente no puede firmar.
-- **Después de la cacería:** desde el expediente se genera la Ficha de Salida. Al publicarla, el cliente la ve en su enlace y puede descargar el PDF. **Finalizar ficha** la cierra: el servidor recalcula la cuenta y, si hay saldo pendiente, pide una justificación. El anticipo de un ejemplar no aprovechado queda como saldo a favor por 12 meses (términos 7 y 15) y no paga estancia ni servicios.
+- **Después de la cacería:** desde el expediente se genera la Ficha de Salida. Al publicarla, el cliente la ve en su enlace y puede descargar el PDF. **Finalizar ficha** la cierra: el servidor recalcula la cuenta y, si hay saldo pendiente, pide una justificación. El anticipo (15 %) de un ejemplar no aprovechado queda como saldo a favor por 12 meses (términos 7 y 15) y no paga estancia ni servicios.
 - **Borrar:** solo sin firmas del cliente, sin pagos vigentes (anúlalos primero) y sin ficha finalizada. Se borran también los pagos anulados y la ficha en borrador, y todo queda en la bitácora de auditoría.
 
 ## 12. Personal del rancho (administrador)
