@@ -68,3 +68,16 @@ test('el pago en pesos muestra la relación del FIX aplicado', async () => {
   );
   assert.equal(textoConversion({ importe: 100, moneda: 'USD', aplica_a: 'USD', tipo_cambio: null }), null);
 });
+
+test('anticipo sugerido: 15 % de cada animal buscado, sin estancia ni servicios', async () => {
+  const { anticipoSugerido, textoAnticipo } = await import('../cuenta/motor.ts');
+  const { cuentaDeReservacion } = await import('./calculo.ts');
+  const dos = { ...r, especies: [{ especie: 'oryx_cimitarra', cantidad: 1, objetivo: null, notas: '' }, { especie: 'venado', cantidad: 1, objetivo: 150 * 8, notas: '' }] };
+  const a = anticipoSugerido(cuentaDeReservacion(dos, TARIFAS_INICIALES, []), TARIFAS_INICIALES);
+  assert.equal(a.porcentaje, 15);
+  assert.deepEqual(a.detalle.map((d) => d.anticipo), [525, 600]);
+  assert.equal(a.importe, 1125);
+  assert.match(textoAnticipo(a), /^15% de cada animal: Oryx cimitarra \$525\.00 USD, Venado cola blanca \$600\.00 USD$/);
+  const tres = { ...dos, especies: [...dos.especies, { especie: 'venado', cantidad: 1, objetivo: 150 * 8, notas: '' }] };
+  assert.equal(anticipoSugerido(cuentaDeReservacion(tres, TARIFAS_INICIALES, []), TARIFAS_INICIALES).importe, 1725);
+});

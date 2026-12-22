@@ -10,7 +10,7 @@ import { Aviso, Boton, Campo, Chip, Encabezado, Etiqueta, Filete, Titulo } from 
 import { DesgloseCuenta, ResumenCuenta } from '../../../../../components/cuenta/Cuenta';
 import { PagosExpediente } from '../../../../../components/cuenta/Pagos';
 import { tarifasVigentes } from '../../../../../lib/cuenta/catalogo';
-import { dinero, especieDe, estancia, formatoBC, NOMBRE_ESTATUS_FINANCIERO, type Moneda, type Tarifas } from '../../../../../lib/cuenta/motor';
+import { anticipoSugerido, dinero, especieDe, textoAnticipo, estancia, formatoBC, NOMBRE_ESTATUS_FINANCIERO, type Moneda, type Tarifas } from '../../../../../lib/cuenta/motor';
 import { cargarPagos, urlDocumento, type Pago } from '../../../../../lib/cuenta/pagos';
 import { folioSalida } from '../../../../../lib/salida/calculo';
 import { NOMBRE_ESTADO_FICHA, textoFuente, traerTipoCambio } from '../../../../../lib/salida/tipos';
@@ -100,6 +100,8 @@ export default function ExpedienteReservacion() {
 
   const vigente = firmas.find((f) => !f.invalidada_at) ?? null;
   const s = resumenDe(r, pagos, vigentes, !!vigente);
+  const tarifasR = r.tarifas ?? vigentes;
+  const sugeridoR = s.estimada && tarifasR ? anticipoSugerido(s.estimada, tarifasR) : null;
   const tarifas = r.tarifas ?? vigentes;
   const finalizada = r.estatus === 'finalizada';
   const cal = (() => {
@@ -241,7 +243,12 @@ export default function ExpedienteReservacion() {
           {r.tarifas
             ? `Tarifas guardadas al confirmar${r.confirmada_at ? ` (${fechaHora(r.confirmada_at)})` : ''}.`
             : 'Con tarifas vigentes; se guardan al confirmar.'}
-          {` Anticipo sugerido: ${dinero(r.anticipo_acordado, r.anticipo_moneda)}.`}
+          {` Anticipo: ${dinero(r.anticipo_acordado, r.anticipo_moneda)}`}
+          {sugeridoR
+            ? sugeridoR.importe === r.anticipo_acordado && r.anticipo_moneda === 'USD'
+              ? ` (${textoAnticipo(sugeridoR)}).`
+              : ` (sugerido ${dinero(sugeridoR.importe, 'USD')}: ${textoAnticipo(sugeridoR)}).`
+            : '.'}
         </Text>
 
         <Filete />

@@ -13,7 +13,7 @@ import { mensajeDeError, supabase } from '../../../../lib/supabase';
 import { borde, espacio, radio, temas, tipografia } from '../../../../theme';
 
 const t = temas.consulta;
-type CampoTarifa = 'cuota_cazador' | 'cuota_invitado' | 'cuota_nino' | 'venado_base' | 'venado_base_hasta' | 'venado_pulgada' | 'venado_premium_desde' | 'venado_pulgada_premium';
+type CampoTarifa = 'cuota_cazador' | 'cuota_invitado' | 'cuota_nino' | 'venado_base' | 'venado_base_hasta' | 'venado_pulgada' | 'venado_premium_desde' | 'venado_pulgada_premium' | 'anticipo_porcentaje';
 const CAMPOS: { clave: CampoTarifa; etiqueta: string; ayuda?: string }[] = [
   { clave: 'cuota_cazador', etiqueta: 'Estancia por noche: cazador (USD)' },
   { clave: 'cuota_invitado', etiqueta: 'Estancia por noche: acompañante no cazador (USD)' },
@@ -23,6 +23,11 @@ const CAMPOS: { clave: CampoTarifa; etiqueta: string; ayuda?: string }[] = [
   { clave: 'venado_pulgada', etiqueta: 'Venado: por pulgada adicional (USD)', ayuda: 'Las fracciones se cobran exactas: 1/8 de pulgada = 1/8 del precio.' },
   { clave: 'venado_premium_desde', etiqueta: 'Venado: precio premium a partir de (pulgadas B&C)' },
   { clave: 'venado_pulgada_premium', etiqueta: 'Venado: por pulgada arriba del premium (USD)' },
+  {
+    clave: 'anticipo_porcentaje',
+    etiqueta: 'Anticipo sugerido (% del costo estimado de cada animal)',
+    ayuda: 'Se calcula sobre cada animal buscado (venado con su puntuación objetivo); no incluye estancia ni servicios.',
+  },
 ];
 const CATEGORIAS: { valor: EspecieCatalogo['categoria']; nombre: string }[] = [
   { valor: 'exotica', nombre: 'Exótica' },
@@ -70,7 +75,7 @@ export default function TarifasPantalla() {
     const nuevos: Record<string, number> = {};
     for (const c of CAMPOS) {
       const n = numero(valores[c.clave]);
-      if (!Number.isFinite(n) || n < 0) return setError(`Revisa «${c.etiqueta}».`);
+      if (!Number.isFinite(n) || n < 0 || (c.clave === 'anticipo_porcentaje' && n > 100)) return setError(`Revisa «${c.etiqueta}».`);
       nuevos[c.clave] = n;
     }
     setGuardando(true);

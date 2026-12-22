@@ -16,7 +16,7 @@ import { Agregar, Cargos, limpiarCargos, numeroCaptura, type CargoCaptura } from
 import { DesgloseCuenta, ResumenCuenta } from '../../../../../components/cuenta/Cuenta';
 import { CeldaMedida } from '../../../../../components/mediciones/TablaMedidas';
 import { cargarEspecies, cargarServicios, tarifasVigentes, type EspecieCatalogo, type ServicioCatalogo } from '../../../../../lib/cuenta/catalogo';
-import { dinero, especieDe, estancia, type Cuenta, type Moneda, type Tarifas } from '../../../../../lib/cuenta/motor';
+import { anticipoSugerido, dinero, especieDe, estancia, textoAnticipo, type Cuenta, type Moneda, type Tarifas } from '../../../../../lib/cuenta/motor';
 import { aPagoCuenta, cargarPagos, type Pago } from '../../../../../lib/cuenta/pagos';
 import { aCaptura, capturaVacia, deCaptura, type Captura } from '../../../../../lib/mediciones/calculo';
 import {
@@ -80,8 +80,10 @@ export default function EditarReservacion() {
   const [servicios, setServicios] = useState<ServicioCaptura[]>([]);
   const [otros, setOtros] = useState<CargoCaptura[]>([]);
   const [descuentos, setDescuentos] = useState<CargoCaptura[]>([]);
-  const [anticipo, setAnticipo] = useState('1500');
-  const [anticipoMoneda, setAnticipoMoneda] = useState<Moneda>('USD');
+  // null: se usa el anticipo sugerido (porcentaje de cada animal) y sigue los cambios
+  const [anticipoCaptura, setAnticipo] = useState<string | null>(null);
+  // Al abrir una reservación: si su anticipo es el sugerido, sigue siendo automático.
+  const [anticipoCargado, setAnticipoCargado] = useState(false);
   const [notas, setNotas] = useState('');
 
   const [guardando, setGuardando] = useState(false);
@@ -116,8 +118,8 @@ export default function EditarReservacion() {
         setServicios(r.servicios.map((s) => ({ ...s, cantidad: String(s.cantidad) })));
         setOtros(r.otros.map((o) => ({ concepto: o.concepto, monto: String(o.monto), moneda: o.moneda })));
         setDescuentos(r.descuentos.map((o) => ({ concepto: o.concepto, monto: String(o.monto), moneda: o.moneda })));
-        setAnticipo(String(r.anticipo_acordado));
-        setAnticipoMoneda(r.anticipo_moneda);
+        setAnticipo(r.anticipo_moneda === 'USD' ? String(r.anticipo_acordado) : null);
+        setAnticipoCargado(r.anticipo_moneda === 'USD');
         setNotas(r.notas_internas ?? '');
       })
       .catch((e) => vivo && setErrorCarga(mensajeDeError(e)));
@@ -162,8 +164,6 @@ export default function EditarReservacion() {
   });
   const otrosLimpios = limpiarCargos(otros, 'otro cargo', errores);
   const descuentosLimpios = limpiarCargos(descuentos, 'descuento', errores);
-  const nAnticipo = numero(anticipo);
-  if (!(Number.isFinite(nAnticipo) && nAnticipo >= 0)) errores.push('Revisa el anticipo sugerido.');
   if (!cazador) errores.push('Elige o registra al cazador.');
 
   const datos = {
@@ -184,6 +184,18 @@ export default function EditarReservacion() {
   } catch (e) {
     errores.push((e as Error).message);
   }
+  const sugerido = cuenta && tarifas ? anticipoSugerido(cuenta, tarifas) : null;
+  let sugeridoCargado: number | null = null;
+  if (anticipoCargado && cargada && tarifas) {
+    try {
+      sugeridoCargado = anticipoSugerido(cuentaDeReservacion(cargada, tarifas, []), tarifas).importe;
+    } catch {
+      sugeridoCargado = null;
+    }
+  }
+  const anticipo = anticipoCargado && sugeridoCargado != null && cargada?.anticipo_acordado === sugeridoCargado ? null : anticipoCaptura;
+  const nAnticipo = anticipo == null ? (sugerido?.importe ?? 0) : numero(anticipo);
+  if (!(Number.isFinite(nAnticipo) && nAnticipo >= 0)) errores.push('Revisa el anticipo.');
 
   const encimadas =
     isoLlegada && isoSalida && isoSalida > isoLlegada
@@ -210,7 +222,7 @@ export default function EditarReservacion() {
       cazador_id: cazador!.id,
       ...datos,
       anticipo_acordado: nAnticipo,
-      anticipo_moneda: anticipoMoneda,
+      anticipo_moneda: 'USD',
       notas_internas: notas.trim() || null,
       ...(reagenda ? { estatus: 'reagendada' } : {}),
     };
@@ -364,18 +376,20 @@ export default function EditarReservacion() {
         <Cargos lista={descuentos} cambiar={setDescuentos} placeholder="Ej. Cliente frecuente" nombre="descuento" />
 
         <Filete />
-        <View style={estilos.dos}>
-          <View style={{ flex: 1 }}>
-            <Campo etiqueta="Anticipo sugerido" value={anticipo} onChangeText={setAnticipo} keyboardType="decimal-pad" ayuda="Informativo; no hay mínimo." />
-          </View>
-          <View style={[estilos.opciones, { alignItems: 'center' }]}>
-            {(['USD', 'MXN'] as Moneda[]).map((m) => (
-              <Opcion key={m} activa={anticipoMoneda === m} onPress={() => setAnticipoMoneda(m)}>
-                {m}
-              </Opcion>
-            ))}
-          </View>
-        </View>
+        <Campo
+          etiqueta="Anticipo (USD)"
+          value={anticipo ?? (sugerido ? String(sugerido.importe) : '')}
+          onChangeText={(v) => (setAnticipo(v), setAnticipoCargado(false))}
+          keyboardType="decimal-pad"
+          ayuda={
+            sugerido
+              ? `${anticipo == null ? 'Sugerido' : `Sugerido: ${dinero(sugerido.importe, 'USD')}`} · ${textoAnticipo(sugerido)}. Puedes ajustarlo.`
+              : 'Agrega especies para calcular el sugerido.'
+          }
+        />
+        {anticipo != null && sugerido && numero(anticipo) !== sugerido.importe ? (
+          <Agregar onPress={() => (setAnticipo(null), setAnticipoCargado(false))}>{`Usar el sugerido (${dinero(sugerido.importe, 'USD')})`}</Agregar>
+        ) : null}
         <Campo etiqueta="Observaciones internas (no las ve el cliente)" value={notas} onChangeText={setNotas} maxLength={2000} multiline />
 
         {cuenta ? (

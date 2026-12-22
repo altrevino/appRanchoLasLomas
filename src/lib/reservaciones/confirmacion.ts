@@ -5,7 +5,7 @@
  * Lo usan la función del portal (Deno) y la app. Por eso no importa nada
  * fuera del motor, y el PDF recibe el constructor de jsPDF y los recursos.
  */
-import { formatoBC, dinero, especieDe, estancia, importeAplicado, saldoUnico, textoConversion, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
+import { anticipoSugerido, formatoBC, dinero, textoAnticipo, especieDe, estancia, importeAplicado, saldoUnico, textoConversion, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
 import { cuentaDeReservacion, NOMBRE_ESTATUS, nochesFacturables, type DatosCuentaReservacion, type EstatusReservacion } from './calculo.ts';
 
 export const SERVICIOS_INCLUIDOS = [
@@ -76,7 +76,8 @@ export interface DatosConfirmacion {
     /** relación del FIX aplicado, si el pago se convirtió */
     conversion?: string | null;
   }[];
-  anticipo_sugerido: { importe: number; moneda: Moneda };
+  /** anticipo acordado; `detalle` explica el cálculo cuando es el sugerido (porcentaje de cada animal) */
+  anticipo_sugerido: { importe: number; moneda: Moneda; detalle?: string | null };
   /** tipo de cambio del día para el saldo único (informativo) */
   tipo_cambio?: { valor: number; fuente: string } | null;
   aclaraciones: string[];
@@ -100,6 +101,7 @@ export function armarConfirmacion(
 ): DatosConfirmacion {
   const vigentes = pagos.filter((p) => !p.anulado);
   const c = cuentaDeReservacion(r, t, vigentes);
+  const sugerido = anticipoSugerido(c, t);
   let cal = { dias: 0, noches: 0 };
   try {
     cal = estancia(r.llegada, r.salida);
@@ -137,7 +139,11 @@ export function armarConfirmacion(
       aplicado: importeAplicado(p),
       conversion: textoConversion(p),
     })),
-    anticipo_sugerido: { importe: r.anticipo_acordado, moneda: r.anticipo_moneda },
+    anticipo_sugerido: {
+      importe: r.anticipo_acordado,
+      moneda: r.anticipo_moneda,
+      detalle: r.anticipo_moneda === 'USD' && sugerido.importe === r.anticipo_acordado ? textoAnticipo(sugerido) : null,
+    },
     tipo_cambio: tipoCambio,
     aclaraciones: ACLARACIONES,
     emitido_at: ahora,
@@ -453,7 +459,7 @@ export function generarPdfConfirmacion(
     doc.text(`Tipo de cambio ${d.tipo_cambio.valor.toFixed(4)} pesos por dólar (${d.tipo_cambio.fuente}); el definitivo es el de la Ficha de Salida.`, M + 4, yr + 4.5);
   }
   y += altoResumen + 5;
-  parrafo(`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los pagos en pesos se convierten a dólares con el FIX del día de cada pago.`, 8, false, SECUNDARIO);
+  parrafo(`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}${d.anticipo_sugerido.detalle ? ` (${d.anticipo_sugerido.detalle})` : ''}. Los pagos en pesos se convierten a dólares con el FIX del día de cada pago.`, 8, false, SECUNDARIO);
   y += 1.5;
   for (const a of d.aclaraciones) {
     parrafo(`«${a}»`, 8, false, SECUNDARIO);

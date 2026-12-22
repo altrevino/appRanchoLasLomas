@@ -230,7 +230,7 @@ export default function PortalReservacion() {
           </View>
         ) : null}
         <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
-          {`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los pagos en pesos se convierten a dólares con el FIX del día de cada pago.`}
+          {`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}${d.anticipo_sugerido.detalle ? ` (${d.anticipo_sugerido.detalle})` : ''}. Los pagos en pesos se convierten a dólares con el FIX del día de cada pago.`}
         </Text>
         {d.aclaraciones.map((a) => (
           <Text key={a} style={[tipografia.secundario, { color: t.textoSecundario }]}>{`«${a}»`}</Text>

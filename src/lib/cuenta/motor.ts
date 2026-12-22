@@ -36,6 +36,8 @@ export interface Tarifas {
   venado_pulgada: number;
   venado_premium_desde?: number;
   venado_pulgada_premium?: number;
+  /** Anticipo sugerido: porcentaje del costo estimado de cada animal (15 por omisión) */
+  anticipo_porcentaje?: number;
   /** Solo en tarifas guardadas antes del catálogo de especies */
   borrego_rojo_irani?: number;
   oryx_cimitarra?: number;
@@ -51,6 +53,7 @@ export const TARIFAS_INICIALES: Tarifas = {
   venado_pulgada: 100,
   venado_premium_desde: 200,
   venado_pulgada_premium: 150,
+  anticipo_porcentaje: 15,
 };
 
 /** Especies de las primeras fichas (antes del catálogo editable). */
@@ -327,6 +330,35 @@ export const NOMBRE_ESTATUS_FINANCIERO: Record<EstatusFinanciero, string> = {
   pagos_parciales: 'Pagos parciales',
   liquidada: 'Liquidada',
 };
+export const ANTICIPO_PORCENTAJE = 15;
+const GRUPOS_ANIMAL: GrupoLinea[] = ['trofeo', 'exotica', 'nativa'];
+
+export interface AnticipoSugerido {
+  porcentaje: number;
+  /** total en dólares */
+  importe: number;
+  /** un renglón por animal (o grupo de ejemplares iguales) */
+  detalle: { concepto: string; cantidad: number; base: number; anticipo: number }[];
+}
+
+/**
+ * Anticipo sugerido: el porcentaje de las tarifas (15 %) sobre el costo
+ * estimado de cada animal buscado. No incluye estancia, servicios ni cargos.
+ */
+export function anticipoSugerido(cuenta: Cuenta, t: Tarifas): AnticipoSugerido {
+  const porcentaje = t.anticipo_porcentaje ?? ANTICIPO_PORCENTAJE;
+  const detalle = cuenta.lineas
+    .filter((l) => GRUPOS_ANIMAL.includes(l.grupo) && l.moneda === 'USD' && l.importe > 0)
+    .map((l) => ({ concepto: l.concepto, cantidad: l.cantidad, base: l.importe, anticipo: Math.round(cent(l.importe) * porcentaje / 100) / 100 }));
+  return { porcentaje, importe: Math.round(detalle.reduce((a, d) => a + cent(d.anticipo), 0)) / 100, detalle };
+}
+
+/** "15% de cada animal: Oryx cimitarra $525.00 USD, Venado cola blanca $600.00 USD" */
+export function textoAnticipo(a: AnticipoSugerido): string {
+  if (!a.detalle.length) return `${a.porcentaje}% del costo estimado de cada animal`;
+  return `${a.porcentaje}% de cada animal: ${a.detalle.map((d) => `${d.concepto}${d.cantidad > 1 ? ` × ${d.cantidad}` : ''} ${dinero(d.anticipo, 'USD')}`).join(', ')}`;
+}
+
 /**
  * Saldo único: los saldos de cada moneda llevados a una sola cifra con un tipo
  * de cambio (pesos por dólar). Se muestra en dólares y su equivalente en pesos.
