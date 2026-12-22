@@ -748,7 +748,7 @@ export default function EditarSalida() {
               {`Finaliza la ficha${cargada.reservacion_id ? ' y la reservación' : ''}: ya no se podrá editar y el cliente verá la cuenta final. El servidor recalcula la cuenta con lo guardado.`}
             </Text>
             {cuenta && cuenta.favor > 0 ? (
-              <Aviso tono="alerta">{`Quedará un saldo a favor de ${dinero(cuenta.favor, 'USD')} (anticipo de ejemplares no aprovechados), vigente 12 meses.`}</Aviso>
+              <Aviso tono="alerta">{`Quedará un saldo a favor de ${dinero(cuenta.favor, 'USD')} (los pagos superan la cuenta), vigente 12 meses para una nueva reservación.`}</Aviso>
             ) : null}
             {cuenta && (cuenta.saldo.USD > 0 || cuenta.saldo.MXN > 0) ? (
               <Campo

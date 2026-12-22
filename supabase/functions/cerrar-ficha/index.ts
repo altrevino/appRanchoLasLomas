@@ -3,8 +3,8 @@
 //   POST { ficha_id, excepcion? }  con la sesión del administrador
 //
 // El servidor recalcula la cuenta con los datos guardados (no confía en el
-// navegador), incluido el saldo a favor de los anticipos de ejemplares no
-// aprovechados (términos 7 y 15), y llama a finalizar_ficha, que solo puede
+// navegador), incluido el saldo a favor (lo pagado de más sobre toda la
+// cuenta, vigente 12 meses), y llama a finalizar_ficha, que solo puede
 // ejecutar service_role. Con saldo pendiente exige una justificación.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { portalFicha } from '../../../src/lib/reservaciones/portalFicha.ts';

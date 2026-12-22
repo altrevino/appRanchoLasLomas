@@ -173,7 +173,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   const notas = d.notas ? (doc.splitTextToSize(d.notas, UTIL) as string[]) : [];
   const conPesos = !!(c.total.MXN || c.pagado.MXN || c.saldo.MXN);
   const unico = c.saldo.MXN ? saldoUnico(c.saldo, d.tipo_cambio) : null;
-  const altoResumen = 36 + (listaPagos.length ? 5 + listaPagos.length * 4.2 : 0) + (unico ? 13 : 0) + (c.favor > 0 ? 6.5 : 0);
+  const altoResumen = 36 + (listaPagos.length ? 5 + listaPagos.length * 4.2 : 0) + (unico ? 13 : 0);
   const base = (h: number) => h + 0.6 + renglones.reduce((a, r) => a + h + (r.detalle ? 3.6 : 0), 0);
   let fila = 7;
   const disponible = ALTO - 18 - y - 6 - altoResumen - 12 - (c.favor > 0 ? 9 : 0);
@@ -249,15 +249,14 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
     });
     yr += 2.8;
   }
-  if (c.favor > 0) filaR('Anticipo a saldo a favor / Deposit held as credit', `+ ${sinMoneda(dinero(c.favor, 'USD'))}`, '');
   linea(M + 4, yr - 3.2, ANCHO - M - 4, yr - 3.2, ARENA, 0.3);
   yr += 4.5;
   letra(11, true);
   color(BOSQUE);
-  doc.text('SALDO PENDIENTE / BALANCE DUE', M + 4, yr);
+  doc.text(c.favor > 0 ? 'SALDO A FAVOR / CREDIT BALANCE' : 'SALDO PENDIENTE / BALANCE DUE', M + 4, yr);
   doc.setFont(titulo, titulo === 'Cinzel' ? 'normal' : 'bold');
   doc.setFontSize(16);
-  doc.text(sinMoneda(dinero(c.saldo.USD, 'USD')), colUsd, yr + 0.5, { align: 'right' });
+  doc.text(sinMoneda(dinero(c.favor > 0 ? c.favor : c.saldo.USD, 'USD')), colUsd, yr + 0.5, { align: 'right' });
   if (conPesos) doc.text(sinMoneda(dinero(c.saldo.MXN, 'MXN')), colMxn, yr + 0.5, { align: 'right' });
   if (unico) {
     yr += 5;
@@ -276,7 +275,7 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   color(SECUNDARIO);
   if (c.favor > 0) {
     const nota = doc.splitTextToSize(
-      `Saldo a favor de ${dinero(c.favor, 'USD')}: anticipo de ejemplares no aprovechados. Vigente 12 meses para una nueva reservación; no se reembolsa en efectivo ni se aplica a estancia o servicios.  ·  ${dinero(c.favor, 'USD')} credit from deposits of animals not harvested, valid 12 months toward a new booking; non-refundable.`,
+      `Saldo a favor de ${dinero(c.favor, 'USD')}: los pagos cubren toda la cuenta. Vigente 12 meses para una nueva reservación; no se reembolsa en efectivo.  ·  ${dinero(c.favor, 'USD')} credit after covering the full account, valid 12 months toward a new booking; non-refundable.`,
       UTIL,
     ) as string[];
     doc.text(nota, M, y);

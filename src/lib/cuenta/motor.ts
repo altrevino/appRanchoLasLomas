@@ -227,10 +227,7 @@ export interface Cuenta {
   lineas: Linea[];
   total: Record<Moneda, number>;
   pagado: Record<Moneda, number>;
-  /**
-   * Anticipos de ejemplares no aprovechados (USD): no se aplican a estancia ni
-   * servicios; quedan como saldo a favor por 12 meses. Ya sumados al saldo.
-   */
+  /** Saldo a favor (USD): lo pagado de más sobre toda la cuenta. Es -saldo.USD cuando el saldo es negativo. */
   favor: number;
   saldo: Record<Moneda, number>;
   /** importe de cada pago aplicado a su moneda (0 si está anulado) */
@@ -327,31 +324,15 @@ export function calcularCuenta(e: EntradaCuenta, t: Tarifas): Cuenta {
     pagado[p.aplica_a] += c;
     return pesos(c);
   });
-  // Términos 7 y 15: el anticipo de cada ejemplar no aprovechado queda a favor.
-  // Se cubren primero los aprovechados (impactado no recuperado cuenta como aprovechado).
-  // El anticipo de cada animal es el sugerido: porcentaje de su costo estimado
-  // (venado con la puntuación objetivo) o el monto fijo por ejemplar.
-  let favor = 0;
-  if (e.animales.some((a) => a.cobrar === false)) {
-    const fijo = t.anticipo_modo === 'fijo' && (t.anticipo_por_ejemplar ?? 0) > 0;
-    const pct = t.anticipo_porcentaje ?? ANTICIPO_PORCENTAJE;
-    const anticipoDe = (a: AnimalCuenta) => {
-      const n = Math.max(1, Math.round(a.cantidad ?? 1));
-      if (fijo) return cent(t.anticipo_por_ejemplar!) * n;
-      const esp = especieDe(a.especie, t);
-      const precio = esp.tipo === 'venado_bc' ? precioVenado(a.objetivo ?? a.puntuacion, t).precio : esp.precio;
-      return Math.round((cent(precio) * pct) / 100) * n;
-    };
-    const suma = (l: AnimalCuenta[]) => l.reduce((x, a) => x + anticipoDe(a), 0);
-    const anticipos = e.pagos.filter((p) => !p.anulado && p.concepto === 'anticipo' && p.aplica_a === 'USD').reduce((n, p) => n + aplicadoCent(p), 0);
-    favor = Math.min(Math.max(anticipos - suma(e.animales.filter((a) => a.cobrar !== false)), 0), suma(e.animales.filter((a) => a.cobrar === false)));
-  }
+  // Los pagos (anticipo incluido) se netean contra toda la cuenta: animales,
+  // estancia, servicios y cargos. Solo lo que sobre queda como saldo a favor.
+  const favor = Math.max(pagado.USD - total.USD, 0);
   return {
     lineas,
     total: { USD: pesos(total.USD), MXN: pesos(total.MXN) },
     pagado: { USD: pesos(pagado.USD), MXN: pesos(pagado.MXN) },
     favor: pesos(favor),
-    saldo: { USD: pesos(total.USD - pagado.USD + favor), MXN: pesos(total.MXN - pagado.MXN) },
+    saldo: { USD: pesos(total.USD - pagado.USD), MXN: pesos(total.MXN - pagado.MXN) },
     aplicados,
   };
 }

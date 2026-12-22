@@ -82,26 +82,21 @@ test('anticipo sugerido: 15 % de cada especie (o monto fijo si se configura)', a
   assert.equal(anticipoSugerido(cuentaDeReservacion(dos, fijo, []), fijo).importe, 3000);
 });
 
-test('saldo a favor: el 15 % de un ejemplar no aprovechado no paga estancia', async () => {
+test('saldo a favor: los pagos se netean contra toda la cuenta', async () => {
   const { calcularCuenta } = await import('../cuenta/motor.ts');
-  const base = { cazadores: 1, noches_cazador: 2, acompanantes: 0, noches_acompanante: 0, ninos: 0, noches_nino: 0, servicios: [], otros: [], descuentos: [] };
-  // Anticipo sugerido: oryx 525 + venado objetivo 150 (4000) 600 = 1125.
-  const pagos = [{ importe: 1125, moneda: 'USD' as const, aplica_a: 'USD' as const, tipo_cambio: null, concepto: 'anticipo' }];
+  // El caso de la ficha: no cazó, cazador y acompañante 2 noches (150 + 175) × 2 = 650 + 50 de servicio = 700.
+  const base = { cazadores: 1, noches_cazador: 2, acompanantes: 1, noches_acompanante: 2, ninos: 0, noches_nino: 0, otros: [], descuentos: [] };
+  const servicios = [{ nombre: 'Descopinado', precio: 50, moneda: 'USD' as const, cantidad: 1 }];
+  const anticipo = [{ importe: 750, moneda: 'USD' as const, aplica_a: 'USD' as const, tipo_cambio: null, concepto: 'anticipo' }];
   const venado = { especie: 'venado', puntuacion: null, objetivo: 150 * 8, cobrar: false };
-  const c = calcularCuenta({ ...base, pagos, animales: [{ especie: 'oryx_cimitarra', puntuacion: null }, venado] }, TARIFAS_INICIALES);
-  assert.equal(c.total.USD, 3800);
-  assert.equal(c.favor, 600);
-  assert.equal(c.saldo.USD, 3800 - 1125 + 600);
-  // Ninguno cazado: todo el anticipo queda a favor y la estancia se paga aparte.
-  const n = calcularCuenta({ ...base, pagos, animales: [{ especie: 'oryx_cimitarra', puntuacion: null, cobrar: false }, venado] }, TARIFAS_INICIALES);
-  assert.equal(n.favor, 1125);
-  assert.equal(n.saldo.USD, 300);
-  // Anticipo menor al del cazado: lo cubre a él y nada queda a favor.
-  const u = calcularCuenta({ ...base, pagos: [{ ...pagos[0], importe: 500 }], animales: [{ especie: 'oryx_cimitarra', puntuacion: null }, venado] }, TARIFAS_INICIALES);
-  assert.equal(u.favor, 0);
-  // Los pagos que no son anticipo nunca se vuelven saldo a favor.
-  const l = calcularCuenta({ ...base, pagos: [{ ...pagos[0], concepto: 'liquidacion' }], animales: [venado] }, TARIFAS_INICIALES);
-  assert.equal(l.favor, 0);
+  const c = calcularCuenta({ ...base, servicios, pagos: anticipo, animales: [venado] }, TARIFAS_INICIALES);
+  assert.equal(c.total.USD, 700);
+  assert.equal(c.saldo.USD, -50);
+  assert.equal(c.favor, 50);
+  // Si cazó, el anticipo también se aplica y no queda nada a favor.
+  const cazo = calcularCuenta({ ...base, servicios, pagos: anticipo, animales: [{ ...venado, cobrar: true }] }, TARIFAS_INICIALES);
+  assert.equal(cazo.favor, 0);
+  assert.equal(cazo.saldo.USD, 3000 + 700 - 750);
 });
 
 test('amigo: la estancia queda en $0 con la nota y lo demás se cobra', async () => {

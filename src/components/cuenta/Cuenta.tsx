@@ -79,12 +79,15 @@ export function ResumenCuenta({
       </View>
       <FilaResumen k="Total" v={cuenta.total} monedas={monedas} />
       <FilaResumen k={etiquetaPagado} v={{ USD: -cuenta.pagado.USD, MXN: -cuenta.pagado.MXN }} monedas={monedas} />
-      {cuenta.favor > 0 ? <FilaResumen k="Anticipo a saldo a favor" v={{ USD: cuenta.favor, MXN: 0 }} monedas={monedas} /> : null}
       <Filete />
-      <FilaResumen k={etiquetaSaldo} v={cuenta.saldo} fuerte monedas={monedas} />
+      {cuenta.favor > 0 ? (
+        <FilaResumen k="Saldo a favor" v={{ USD: cuenta.favor, MXN: cuenta.saldo.MXN }} fuerte monedas={monedas} />
+      ) : (
+        <FilaResumen k={etiquetaSaldo} v={cuenta.saldo} fuerte monedas={monedas} />
+      )}
       {cuenta.favor > 0 ? (
         <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
-          {`Saldo a favor de ${dinero(cuenta.favor, 'USD')}: anticipo de ejemplares no aprovechados. Vigente 12 meses para una nueva reservación; no se reembolsa ni se aplica a estancia o servicios.`}
+          {`Los pagos cubren toda la cuenta y sobran ${dinero(cuenta.favor, 'USD')}. Quedan a favor 12 meses para una nueva reservación; no se reembolsan en efectivo.`}
         </Text>
       ) : null}
       {unico ? (
