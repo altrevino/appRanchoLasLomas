@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { bloques, enLinea, textoPlano } from './markdown.ts';
 
 test('términos con formato: encabezados, tablas, listas y negritas', () => {
-  const sql = readFileSync(new URL('../../../supabase/migrations/20261231000001_terminos_anticipo_15.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../../supabase/migrations/20270105000001_terminos_saldo_neto.sql', import.meta.url), 'utf8');
   const md = /\$t\$([\s\S]*)\$t\$/.exec(sql)![1];
   const b = bloques(md);
   assert.deepEqual(b[0], { tipo: 'titulo', nivel: 1, texto: 'RANCHO LAS LOMAS' });

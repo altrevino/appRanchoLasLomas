@@ -14,8 +14,8 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select pg_temp.afirmar((select count(*) = 5 from public.especies where activa), 'catálogo inicial: 5 especies');
 select pg_temp.afirmar((select precio = 50 and moneda = 'USD' from public.servicios limit 1), 'servicio de descopinado: 50 USD por animal');
 select pg_temp.afirmar((select texto like '%tarifa conjunta de USD 50 por ejemplar%' from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos vigentes: descopinado USD 50 por ejemplar');
-select pg_temp.afirmar((select count(*) = 4 from public.documentos_legales where tipo = 'terminos'), 'las versiones anteriores de los términos se conservan');
-select pg_temp.afirmar((select texto like '# RANCHO LAS LOMAS%' and texto like '%**15\% del costo estimado de cada ejemplar contratado**%' and texto not like '%USD 1,500%' and texto like '%saldo a favor durante los siguientes 12 meses%'
+select pg_temp.afirmar((select count(*) = 5 from public.documentos_legales where tipo = 'terminos'), 'las versiones anteriores de los términos se conservan');
+select pg_temp.afirmar((select texto like '# RANCHO LAS LOMAS%' and texto like '%**15\% del costo estimado de cada ejemplar contratado**%' and texto not like '%USD 1,500%' and texto like '%la diferencia permanecerá como saldo a favor durante los siguientes 12 meses%' and texto not like '%no se aplicarán al pago de estancia%'
                         from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos definitivos del rancho vigentes');
 select pg_temp.afirmar((select valores ->> 'anticipo_modo' = 'porcentaje' and not valores ? 'anticipo_por_ejemplar' and (valores ->> 'anticipo_porcentaje')::int = 15
                         from public.tarifas where id = 1), 'anticipo sugerido: 15 % de cada especie');
