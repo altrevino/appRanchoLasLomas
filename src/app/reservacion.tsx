@@ -214,7 +214,7 @@ export default function PortalReservacion() {
         <Filete />
         <Titulo nivel={2}>Costos informativos</Titulo>
         <DesgloseCuenta cuenta={cuenta} />
-        <ResumenCuenta cuenta={cuenta} titulo="Estimado" etiquetaPagado="Anticipos y pagos" etiquetaSaldo="Saldo estimado" />
+        <ResumenCuenta cuenta={cuenta} titulo="Estimado" etiquetaPagado="Anticipos y pagos" etiquetaSaldo="Saldo estimado" tipoCambio={d.tipo_cambio?.valor} fuenteTipoCambio={d.tipo_cambio?.fuente} />
         {d.pagos.length ? (
           <View style={estilos.tarjeta}>
             <Etiqueta>Pagos recibidos</Etiqueta>

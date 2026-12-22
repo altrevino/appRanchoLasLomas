@@ -31,6 +31,7 @@ import {
 } from '../../../../../lib/reservaciones/datos';
 import { descargarConfirmacion } from '../../../../../lib/reservaciones/portal';
 import { resumenDe } from '../../../../../lib/reservaciones/resumen';
+import { useTipoCambioHoy } from '../../../../../lib/cuenta/tipoCambioHoy';
 import { mensajeDeError, supabase } from '../../../../../lib/supabase';
 import { borde, espacio, radio, temas, tipografia } from '../../../../../theme';
 
@@ -44,6 +45,7 @@ const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Monterrey' });
 
 export default function ExpedienteReservacion() {
+  const tcHoy = useTipoCambioHoy();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [r, setR] = useState<Reservacion | null>(null);
   const [pagos, setPagos] = useState<Pago[]>([]);
@@ -234,7 +236,7 @@ export default function ExpedienteReservacion() {
         <Titulo nivel={2}>Costo estimado</Titulo>
         {s.error ? <Aviso>{s.error}</Aviso> : null}
         {s.estimada ? <DesgloseCuenta cuenta={s.estimada} /> : null}
-        {s.estimada ? <ResumenCuenta cuenta={s.estimada} titulo="Estimado" etiquetaPagado="Pagos" /> : null}
+        {s.estimada ? <ResumenCuenta cuenta={s.estimada} titulo="Estimado" etiquetaPagado="Pagos" tipoCambio={tcHoy?.valor} fuenteTipoCambio={tcHoy?.fuente} /> : null}
         <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
           {r.tarifas
             ? `Tarifas guardadas al confirmar${r.confirmada_at ? ` (${fechaHora(r.confirmada_at)})` : ''}.`

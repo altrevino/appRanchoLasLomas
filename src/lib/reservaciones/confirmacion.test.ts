@@ -52,3 +52,10 @@ test('una firma vacía, un punto o datos fuera del recuadro no son válidos', ()
 test('fecha y hora en el centro de México', () => {
   assert.equal(fechaHoraMx('2026-12-21T18:05:00Z'), '21 de diciembre de 2026, 12:05 h (hora del centro de México)');
 });
+
+test('saldo único: dólares más pesos convertidos al tipo de cambio', async () => {
+  const { saldoUnico } = await import('../cuenta/motor.ts');
+  assert.deepEqual(saldoUnico({ USD: 8150, MXN: 2000 }, 18), { USD: 8261.11, MXN: 148700 });
+  assert.deepEqual(saldoUnico({ USD: 0, MXN: 1800 }, 18), { USD: 100, MXN: 1800 });
+  assert.equal(saldoUnico({ USD: 1, MXN: 1 }, 0), null);
+});

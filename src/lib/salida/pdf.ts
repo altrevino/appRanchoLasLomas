@@ -4,7 +4,7 @@
  */
 import { jsPDF } from 'jspdf';
 import { aPagoCuenta, nombreConcepto, type Pago } from '../cuenta/pagos';
-import { cuentaDeFicha, dinero, folioSalida, type Animal, type Cargo, type Linea, type Moneda, type Servicio, type Tarifas } from './calculo';
+import { cuentaDeFicha, dinero, folioSalida, saldoUnico, type Animal, type Cargo, type Linea, type Moneda, type Servicio, type Tarifas } from './calculo';
 
 export interface DatosPdfSalida {
   folio: number;
@@ -171,7 +171,8 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
 
   // Ajuste para que todo quepa en una hoja
   const notas = d.notas ? (doc.splitTextToSize(d.notas, UTIL) as string[]) : [];
-  const altoResumen = 36 + (listaPagos.length ? 5 + listaPagos.length * 4.2 : 0);
+  const unico = saldoUnico(c.saldo, d.tipo_cambio);
+  const altoResumen = 36 + (listaPagos.length ? 5 + listaPagos.length * 4.2 : 0) + (unico ? 13 : 0);
   const base = (h: number) => h + 0.6 + renglones.reduce((a, r) => a + h + (r.detalle ? 3.6 : 0), 0);
   let fila = 7;
   const disponible = ALTO - 18 - y - 6 - altoResumen - 12;
@@ -256,6 +257,18 @@ export async function generarPdfSalida(d: DatosPdfSalida): Promise<Blob> {
   doc.setFontSize(16);
   doc.text(sinMoneda(dinero(c.saldo.USD, 'USD')), colUsd, yr + 0.5, { align: 'right' });
   doc.text(sinMoneda(dinero(c.saldo.MXN, 'MXN')), colMxn, yr + 0.5, { align: 'right' });
+  if (unico) {
+    yr += 5;
+    linea(M + 4, yr, ANCHO - M - 4, yr, ARENA, 0.3);
+    yr += 5.5;
+    letra(10.5, true);
+    color(BOSQUE);
+    doc.text('SALDO TOTAL / TOTAL BALANCE', M + 4, yr);
+    doc.text(`${dinero(unico.USD, 'USD')}  o / or  ${dinero(unico.MXN, 'MXN')}`, colMxn, yr, { align: 'right' });
+    letra(7.5);
+    color(SECUNDARIO);
+    doc.text(`TC ${d.tipo_cambio.toFixed(4)} MXN por USD / per USD`, M + 4, yr + 4);
+  }
   y += altoResumen + 4;
   letra(7.5);
   color(SECUNDARIO);

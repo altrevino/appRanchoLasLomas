@@ -630,7 +630,7 @@ export default function EditarSalida() {
             <DesgloseCuenta cuenta={cuenta} />
           </View>
         ) : null}
-        {cuenta ? <ResumenCuenta cuenta={cuenta} etiquetaPagado="Pagos" tipoCambio={ficha.tipo_cambio} /> : null}
+        {cuenta ? <ResumenCuenta cuenta={cuenta} etiquetaPagado="Pagos" tipoCambio={ficha.tipo_cambio} fuenteTipoCambio={tcFuente ?? undefined} /> : null}
 
         {/* Pagos */}
         <Titulo nivel={2}>Pagos</Titulo>

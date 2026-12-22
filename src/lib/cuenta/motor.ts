@@ -315,6 +315,16 @@ export const NOMBRE_ESTATUS_FINANCIERO: Record<EstatusFinanciero, string> = {
   liquidada: 'Liquidada',
 };
 /**
+ * Saldo único: los saldos de cada moneda llevados a una sola cifra con un tipo
+ * de cambio (pesos por dólar). Se muestra en dólares y su equivalente en pesos.
+ */
+export function saldoUnico(saldo: Record<Moneda, number>, tipoCambio: number): Record<Moneda, number> | null {
+  if (!(tipoCambio > 0)) return null;
+  const mxn = cent(saldo.USD) * tipoCambio + cent(saldo.MXN);
+  return { USD: Math.round(mxn / tipoCambio) / 100, MXN: Math.round(mxn) / 100 };
+}
+
+/**
  * Liquidada solo con la ficha finalizada y sin saldo en ninguna moneda.
  * Con solo anticipos: anticipo recibido; con otros pagos: pagos parciales.
  */

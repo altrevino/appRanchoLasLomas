@@ -5,7 +5,7 @@
  * Lo usan la función del portal (Deno) y la app. Por eso no importa nada
  * fuera del motor, y el PDF recibe el constructor de jsPDF y los recursos.
  */
-import { formatoBC, dinero, especieDe, estancia, importeAplicado, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
+import { formatoBC, dinero, especieDe, estancia, importeAplicado, saldoUnico, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
 import { cuentaDeReservacion, NOMBRE_ESTATUS, nochesFacturables, type DatosCuentaReservacion, type EstatusReservacion } from './calculo.ts';
 
 export const SERVICIOS_INCLUIDOS = [
@@ -66,6 +66,8 @@ export interface DatosConfirmacion {
   saldo: Record<Moneda, number>;
   pagos: { fecha: string; concepto: string; importe: number; moneda: Moneda; aplica_a: Moneda; aplicado: number }[];
   anticipo_sugerido: { importe: number; moneda: Moneda };
+  /** tipo de cambio del día para el saldo único (informativo) */
+  tipo_cambio?: { valor: number; fuente: string } | null;
   aclaraciones: string[];
   emitido_at: string;
 }
@@ -78,7 +80,13 @@ export interface ReservacionPortal extends DatosCuentaReservacion {
   anticipo_moneda: Moneda;
 }
 
-export function armarConfirmacion(r: ReservacionPortal, t: Tarifas, pagos: PagoPortal[], ahora: string): DatosConfirmacion {
+export function armarConfirmacion(
+  r: ReservacionPortal,
+  t: Tarifas,
+  pagos: PagoPortal[],
+  ahora: string,
+  tipoCambio: DatosConfirmacion['tipo_cambio'] = null,
+): DatosConfirmacion {
   const vigentes = pagos.filter((p) => !p.anulado);
   const c = cuentaDeReservacion(r, t, vigentes);
   let cal = { dias: 0, noches: 0 };
@@ -118,6 +126,7 @@ export function armarConfirmacion(r: ReservacionPortal, t: Tarifas, pagos: PagoP
       aplicado: importeAplicado(p),
     })),
     anticipo_sugerido: { importe: r.anticipo_acordado, moneda: r.anticipo_moneda },
+    tipo_cambio: tipoCambio,
     aclaraciones: ACLARACIONES,
     emitido_at: ahora,
   };
@@ -380,7 +389,8 @@ export function generarPdfConfirmacion(
   y += 2;
 
   // Resumen por moneda (bloque indivisible)
-  const altoResumen = 30 + d.pagos.length * 4.4;
+  const unico = d.tipo_cambio ? saldoUnico(d.saldo, d.tipo_cambio.valor) : null;
+  const altoResumen = 30 + d.pagos.length * 4.4 + (unico ? 14 : 0);
   espacio(altoResumen + 4);
   const colUsd = ANCHO - M - 58;
   const colMxn = ANCHO - M - 4;
@@ -418,6 +428,17 @@ export function generarPdfConfirmacion(
   raya(M + 4, yr - 3, ANCHO - M - 4, yr - 3, ARENA, 0.3);
   yr += 2;
   fila('Saldo estimado pendiente', d.saldo.USD, d.saldo.MXN, true);
+  if (unico && d.tipo_cambio) {
+    raya(M + 4, yr - 3, ANCHO - M - 4, yr - 3, ARENA, 0.3);
+    yr += 2;
+    letra(10.5, true);
+    color(BOSQUE);
+    doc.text('Saldo total estimado', M + 4, yr);
+    doc.text(`${dinero(unico.USD, 'USD')}  o  ${dinero(unico.MXN, 'MXN')}`, colMxn, yr, { align: 'right' });
+    letra(7.5);
+    color(SECUNDARIO);
+    doc.text(`Tipo de cambio ${d.tipo_cambio.valor.toFixed(4)} pesos por dólar (${d.tipo_cambio.fuente}); el definitivo es el de la Ficha de Salida.`, M + 4, yr + 4.5);
+  }
   y += altoResumen + 5;
   parrafo(`Anticipo sugerido: ${dinero(d.anticipo_sugerido.importe, d.anticipo_sugerido.moneda)}. Los saldos en dólares y en pesos son independientes.`, 8, false, SECUNDARIO);
   y += 1.5;

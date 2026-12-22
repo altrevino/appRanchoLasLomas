@@ -3,7 +3,7 @@
  * pesos en columnas separadas: nunca se suman.
  */
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { dinero, type Cuenta, type Linea, type Moneda } from '../../lib/cuenta/motor';
+import { dinero, saldoUnico, type Cuenta, type Linea, type Moneda } from '../../lib/cuenta/motor';
 import { borde, espacio, radio, temas, tipografia } from '../../theme';
 import { Etiqueta, Filete } from '../consulta';
 
@@ -51,6 +51,7 @@ export function ResumenCuenta({
   etiquetaPagado = 'Pagado',
   etiquetaSaldo = 'Saldo pendiente',
   tipoCambio,
+  fuenteTipoCambio,
 }: {
   cuenta: Cuenta;
   titulo?: string;
@@ -58,9 +59,11 @@ export function ResumenCuenta({
   etiquetaSaldo?: string;
   /** si viene, muestra la equivalencia del saldo total en pesos (solo informativa) */
   tipoCambio?: number;
+  /** de dónde salió el tipo de cambio (p. ej. "FIX Banxico del 22/12/2026") */
+  fuenteTipoCambio?: string;
 }) {
   const monedas: Moneda[] = ['USD', 'MXN'];
-  const equivalente = tipoCambio && tipoCambio > 0 ? Math.round((cuenta.saldo.USD * tipoCambio + cuenta.saldo.MXN) * 100) / 100 : null;
+  const unico = tipoCambio ? saldoUnico(cuenta.saldo, tipoCambio) : null;
   return (
     <View style={estilos.resumen} accessibilityLabel={titulo}>
       <View style={estilos.filaResumen}>
@@ -76,10 +79,15 @@ export function ResumenCuenta({
       <FilaResumen k={etiquetaPagado} v={{ USD: -cuenta.pagado.USD, MXN: -cuenta.pagado.MXN }} />
       <Filete />
       <FilaResumen k={etiquetaSaldo} v={cuenta.saldo} fuerte />
-      {equivalente != null && cuenta.saldo.USD && cuenta.saldo.MXN ? (
-        <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
-          {`Equivalente informativo del saldo en pesos: ${dinero(equivalente, 'MXN')} (TC ${tipoCambio!.toFixed(4)}).`}
-        </Text>
+      {unico ? (
+        <View style={estilos.unico} accessibilityLabel={`${etiquetaSaldo} total`}>
+          <Text style={[tipografia.etiqueta, { color: t.acentoTexto }]}>{`${etiquetaSaldo} total`}</Text>
+          <Text style={[tipografia.titulo2, { color: t.titulo }]}>{dinero(unico.USD, 'USD')}</Text>
+          <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>{`o ${dinero(unico.MXN, 'MXN')}`}</Text>
+          <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+            {`Tipo de cambio ${tipoCambio!.toFixed(4)} pesos por dólar${fuenteTipoCambio ? ` (${fuenteTipoCambio})` : ''}.`}
+          </Text>
+        </View>
       ) : null}
     </View>
   );
@@ -107,5 +115,6 @@ const estilos = StyleSheet.create({
   linea: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio.m },
   resumen: { gap: espacio.s, padding: espacio.l, borderWidth: borde.fino, borderColor: t.acento, borderRadius: radio.m, backgroundColor: t.superficie },
   filaResumen: { flexDirection: 'row', alignItems: 'baseline', gap: espacio.s },
+  unico: { gap: espacio.xxs, marginTop: espacio.s, paddingTop: espacio.m, borderTopWidth: borde.medio, borderTopColor: t.acento },
   col: { width: 104, flexShrink: 0, textAlign: 'right' },
 });

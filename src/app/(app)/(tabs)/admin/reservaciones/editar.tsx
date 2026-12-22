@@ -33,6 +33,7 @@ import {
   type Reservacion,
   type ServicioReservado,
 } from '../../../../../lib/reservaciones/datos';
+import { useTipoCambioHoy } from '../../../../../lib/cuenta/tipoCambioHoy';
 import { mensajeDeError, supabase } from '../../../../../lib/supabase';
 import { borde, espacio, radio, temas, tipografia } from '../../../../../theme';
 
@@ -54,6 +55,7 @@ interface ServicioCaptura {
 }
 
 export default function EditarReservacion() {
+  const tcHoy = useTipoCambioHoy();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const nueva = !id;
 
@@ -382,7 +384,7 @@ export default function EditarReservacion() {
             <DesgloseCuenta cuenta={cuenta} />
           </View>
         ) : null}
-        {cuenta ? <ResumenCuenta cuenta={cuenta} titulo="Estimado" etiquetaPagado="Pagos" /> : null}
+        {cuenta ? <ResumenCuenta cuenta={cuenta} titulo="Estimado" etiquetaPagado="Pagos" tipoCambio={tcHoy?.valor} fuenteTipoCambio={tcHoy?.fuente} /> : null}
         {!cargada?.tarifas ? (
           <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>Usa las tarifas vigentes; al confirmar, la reservación guarda su copia.</Text>
         ) : null}
