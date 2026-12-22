@@ -19,6 +19,7 @@ import {
   TEXTO_ACEPTO,
   TEXTO_CONSENTIMIENTO,
   validarTrazos,
+  type DatosPago,
   type PagoPortal,
   type RecursosPdf,
   type ReservacionPortal,
@@ -180,6 +181,11 @@ async function firmaVigente(sb: SupabaseClient, id: string): Promise<FirmaFila |
   return (data as FirmaFila) ?? null;
 }
 
+async function datosPago(sb: SupabaseClient): Promise<DatosPago | null> {
+  const { data } = await sb.from('datos_pago').select('banco, titular, clabe, cuenta, notas').eq('id', 1).maybeSingle();
+  return (data as DatosPago) ?? null;
+}
+
 async function fichaPublicada(sb: SupabaseClient, id: string): Promise<FichaPortal | null> {
   const { data } = await sb.from('fichas_salida').select('*').eq('reservacion_id', id).in('estado', ['publicada', 'finalizada']).maybeSingle();
   if (!data) return null;
@@ -206,7 +212,7 @@ function motivoSinFirma(f: Fila, vigente: FirmaFila | null, privacidad: string |
 // Acciones
 // ---------------------------------------------------------------------------
 async function ver(sb: SupabaseClient, f: Fila) {
-  const [tarifas, pagos, vigente, terminos, privacidad, ficha, tc] = await Promise.all([
+  const [tarifas, pagos, vigente, terminos, privacidad, ficha, tc, pago] = await Promise.all([
     tarifasDe(sb, f),
     pagosDe(sb, f.id),
     firmaVigente(sb, f.id),
@@ -214,9 +220,10 @@ async function ver(sb: SupabaseClient, f: Fila) {
     legal(sb, 'privacidad'),
     fichaPublicada(sb, f.id),
     tcDelDia(),
+    datosPago(sb),
   ]);
   return {
-    datos: armarConfirmacion(aPortal(f), tarifas, pagos, new Date().toISOString(), tc),
+    datos: armarConfirmacion(aPortal(f), tarifas, pagos, new Date().toISOString(), tc, pago),
     terminos: vigente?.terminos_texto ?? terminos ?? '',
     privacidad: vigente ? vigente.privacidad_texto : privacidad,
     firma: vigente ? { nombre: vigente.nombre, firmado_at: vigente.firmado_at, documento_id: vigente.id } : null,
@@ -248,7 +255,7 @@ async function firmar(sb: SupabaseClient, f: Fila, cuerpo: Record<string, unknow
 
   const id = crypto.randomUUID();
   const firmado_at = new Date().toISOString();
-  const datos = armarConfirmacion(aPortal(f), tarifas, pagos, firmado_at, await tcDelDia());
+  const datos = armarConfirmacion(aPortal(f), tarifas, pagos, firmado_at, await tcDelDia(), await datosPago(sb));
   const limpios: Trazos = { ancho: trazos.ancho, alto: trazos.alto, trazos: trazos.trazos.map((t) => t.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10])) };
   const pdf = generarPdfConfirmacion(jsPDF, await traerRecursos(), datos, terminos, privacidad, { nombre, firmado_at, documento_id: id, trazos: limpios });
   const huella = await sha256(pdf);
@@ -295,7 +302,7 @@ async function documento(sb: SupabaseClient, f: Fila) {
     return json({ nombre, firmado: true, sha256: vigente.sha256, pdf: aBase64(bytes) });
   }
   const [tarifas, pagos, terminos, privacidad] = await Promise.all([tarifasDe(sb, f), pagosDe(sb, f.id), legal(sb, 'terminos'), legal(sb, 'privacidad')]);
-  const datos = armarConfirmacion(aPortal(f), tarifas, pagos, new Date().toISOString(), await tcDelDia());
+  const datos = armarConfirmacion(aPortal(f), tarifas, pagos, new Date().toISOString(), await tcDelDia(), await datosPago(sb));
   const pdf = generarPdfConfirmacion(jsPDF, await traerRecursos(), datos, terminos ?? '', privacidad, null);
   return json({ nombre, firmado: false, pdf: aBase64(pdf) });
 }

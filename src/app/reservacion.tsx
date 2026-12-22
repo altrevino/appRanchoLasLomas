@@ -2,6 +2,7 @@
  * Portal privado del cliente: /reservacion#<token>. Sin cuenta ni inicio de
  * sesión. Solo consulta, firma y descarga; no modifica nada de la reservación.
  */
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +17,7 @@ import { descargar } from '../lib/mediciones/compartir';
 import type { FichaPortal } from '../lib/reservaciones/portalFicha';
 import { prepararPdfSalida } from '../lib/salida/compartir';
 import { nombreArchivoSalida } from '../lib/salida/tipos';
-import { fechaHoraMx, fechaLarga, TEXTO_FIRMADO, validarTrazos, type Trazos } from '../lib/reservaciones/confirmacion';
+import { clabeLegible, fechaHoraMx, fechaLarga, montosADepositar, TEXTO_FIRMADO, validarTrazos, type DatosConfirmacion, type Trazos } from '../lib/reservaciones/confirmacion';
 import { descargarConfirmacion, firmarPortal, tokenDeEnlace, verPortal, type VistaPortal } from '../lib/reservaciones/portal';
 import { borde, espacio, radio, temas, tipografia } from '../theme';
 
@@ -62,6 +63,61 @@ function Dato({ k, v }: { k: string; v: string }) {
       <Text style={[tipografia.secundario, { color: t.textoSecundario, width: 104 }]}>{k}</Text>
       <Text style={[tipografia.cuerpoFuerte, { color: t.texto, flex: 1 }]}>{v}</Text>
     </View>
+  );
+}
+
+/** Cuenta para depositar y cuánto, en dólares y en pesos al FIX del día. */
+function DatosDePago({ d }: { d: DatosConfirmacion }) {
+  const [copiado, setCopiado] = useState(false);
+  const p = d.datos_pago!;
+  const montos = montosADepositar(d);
+  async function copiar() {
+    await Clipboard.setStringAsync(p.clabe);
+    setCopiado(true);
+  }
+  const fila = (k: string, v: string, fuerte = false) => (
+    <View style={estilos.filaPago}>
+      <Text style={[tipografia.secundario, { color: t.textoSecundario, width: 84 }]}>{k}</Text>
+      <Text style={[fuerte ? tipografia.titulo2 : tipografia.cuerpoFuerte, { color: t.titulo, flex: 1 }]} selectable>
+        {v}
+      </Text>
+    </View>
+  );
+  return (
+    <>
+      <Filete />
+      <Titulo nivel={2}>Datos para el pago</Titulo>
+      <View style={estilos.tarjeta}>
+        {fila('Banco', p.banco)}
+        {fila('Titular', p.titular)}
+        {fila('CLABE', clabeLegible(p.clabe), true)}
+        {p.cuenta ? fila('Cuenta', p.cuenta) : null}
+        {fila('Referencia', `${d.folio} · ${d.cazador}`)}
+        <Boton variante="secundario" onPress={copiar}>
+          {copiado ? 'CLABE copiada' : 'Copiar CLABE'}
+        </Boton>
+        {p.notas ? <Aviso tono="alerta">{p.notas}</Aviso> : null}
+      </View>
+      {montos.length ? (
+        <View style={estilos.tarjeta}>
+          {montos.map((m) => (
+            <View key={m.concepto} style={{ gap: 2 }}>
+              <Etiqueta>{m.concepto}</Etiqueta>
+              <Text style={[tipografia.titulo2, { color: t.titulo }]}>{dinero(m.usd, 'USD')}</Text>
+              {m.mxn != null ? <Text style={[tipografia.cuerpoFuerte, { color: t.texto }]}>{`o ${dinero(m.mxn, 'MXN')}`}</Text> : null}
+            </View>
+          ))}
+          {d.tipo_cambio ? (
+            <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+              {`Pesos al tipo de cambio ${d.tipo_cambio.valor.toFixed(4)} (${d.tipo_cambio.fuente}). Si pagas en pesos, se abona al saldo en dólares con el FIX del día en que se recibe el depósito.`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+        Envía tu comprobante a Rancho Las Lomas para que registremos el pago.
+      </Text>
+    </>
   );
 }
 
@@ -279,6 +335,8 @@ export default function PortalReservacion() {
           <Text key={a} style={[tipografia.secundario, { color: t.textoSecundario }]}>{`«${a}»`}</Text>
         ))}
 
+        {d.datos_pago ? <DatosDePago d={d} /> : null}
+
         <Filete />
         <Titulo nivel={2}>Términos y condiciones</Titulo>
         <View style={estilos.tarjeta}>
@@ -333,6 +391,7 @@ export default function PortalReservacion() {
 }
 
 const estilos = StyleSheet.create({
+  filaPago: { flexDirection: 'row', alignItems: 'baseline', gap: espacio.s },
   raiz: { flex: 1, backgroundColor: t.fondo },
   contenido: { padding: espacio.l, paddingBottom: espacio.xxxl, gap: espacio.l, width: '100%', maxWidth: 640, alignSelf: 'center' },
   tarjeta: { backgroundColor: t.superficie, borderColor: t.borde, borderWidth: borde.fino, borderRadius: radio.m, padding: espacio.l, gap: espacio.s },

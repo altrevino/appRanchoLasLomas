@@ -14,7 +14,7 @@ const t = temas.consulta;
 type Tipo = 'terminos' | 'privacidad';
 const NOMBRE: Record<Tipo, string> = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad' };
 const AYUDA: Record<Tipo, string> = {
-  terminos: 'Separa los párrafos con una línea en blanco. Un renglón corto sin punto final se muestra como encabezado.',
+  terminos: 'Formato: # título, ### sección, - lista, tablas con | y **negritas**. Separa los párrafos con una línea en blanco.',
   privacidad:
     'Debe identificar al responsable (nombre o razón social), su domicilio, los datos que se recaban, para qué se usan y cómo ejercer los derechos ARCO. Mientras no exista, el cliente puede consultar su reservación pero no firmar.',
 };

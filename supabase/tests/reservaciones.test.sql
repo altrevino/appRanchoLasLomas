@@ -233,10 +233,20 @@ exception when raise_exception then
   raise notice 'ok - una ficha finalizada ya no se edita';
 end $$;
 
+-- Datos de pago: el administrador los captura; la CLABE debe tener 18 dígitos
+insert into public.datos_pago (banco, titular, clabe, notas) values ('Banco Prueba', 'Titular Prueba', '000000000000000000', 'Sin efectivo');
+do $$ begin
+  update public.datos_pago set clabe = '123';
+  raise exception 'FALLA: CLABE inválida';
+exception when check_violation then raise notice 'ok - la CLABE debe tener 18 dígitos';
+end $$;
+select pg_temp.afirmar((select count(*) = 1 from public.datos_pago), 'el administrador ve los datos de pago');
+
 -- Personal y anónimos no ven nada
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select pg_temp.afirmar((select count(*) from public.reservaciones) + (select count(*) from public.pagos) + (select count(*) from public.cazadores)
-                       + (select count(*) from public.firmas) + (select count(*) from public.documentos_legales) = 0, 'el personal no ve reservaciones, pagos, cazadores ni firmas');
+                       + (select count(*) from public.firmas) + (select count(*) from public.documentos_legales) + (select count(*) from public.datos_pago) = 0,
+  'el personal no ve reservaciones, pagos, cazadores, firmas ni datos de pago');
 reset role;
 set role anon;
 select pg_temp.afirmar((select count(*) = 0 from public.reservaciones), 'un anónimo no ve reservaciones');
@@ -250,6 +260,6 @@ select pg_temp.afirmar((select bool_and(not (coalesce(despues, '{}') ? 'enlace_t
 -- Limpieza
 set session_replication_role = replica;
 delete from public.pagos; delete from public.firmas; delete from public.fichas_salida; delete from public.reservacion_fechas;
-delete from public.reservaciones; delete from public.cazadores; delete from public.auditoria;
+delete from public.reservaciones; delete from public.cazadores; delete from public.datos_pago; delete from public.auditoria;
 set session_replication_role = origin;
 \echo 'TODAS LAS PRUEBAS DE RESERVACIONES PASARON'

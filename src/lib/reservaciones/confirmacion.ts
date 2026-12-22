@@ -81,6 +81,8 @@ export interface DatosConfirmacion {
   anticipo_sugerido: { importe: number; moneda: Moneda; detalle?: string | null };
   /** tipo de cambio del día para el saldo único (informativo) */
   tipo_cambio?: { valor: number; fuente: string } | null;
+  /** cuenta para depositar (se toma de datos_pago al armar el documento) */
+  datos_pago?: DatosPago | null;
   aclaraciones: string[];
   emitido_at: string;
 }
@@ -93,12 +95,40 @@ export interface ReservacionPortal extends DatosCuentaReservacion {
   anticipo_moneda: Moneda;
 }
 
+export interface DatosPago {
+  banco: string;
+  titular: string;
+  clabe: string;
+  cuenta?: string | null;
+  notas?: string | null;
+}
+
+/** CLABE en grupos para leerla fácil: 058 580 18015650016 3 */
+export const clabeLegible = (c: string) => (/^\d{18}$/.test(c) ? `${c.slice(0, 3)} ${c.slice(3, 6)} ${c.slice(6, 17)} ${c.slice(17)}` : c);
+
+const redondeaMxn = (usd: number, tc: number) => Math.round(usd * tc * 100) / 100;
+
+/**
+ * Cuánto depositar: el anticipo que falta cubrir y el saldo estimado, en
+ * dólares y su equivalente en pesos al FIX del día (informativo: el pago en
+ * pesos se convierte con el FIX del día en que se recibe).
+ */
+export function montosADepositar(d: DatosConfirmacion): { concepto: string; usd: number; mxn: number | null }[] {
+  const tc = d.tipo_cambio?.valor ?? null;
+  const out: { concepto: string; usd: number; mxn: number | null }[] = [];
+  const anticipo = d.anticipo_sugerido.moneda === 'USD' ? Math.max(Math.round((d.anticipo_sugerido.importe - d.pagado.USD) * 100) / 100, 0) : 0;
+  if (anticipo > 0) out.push({ concepto: d.pagado.USD > 0 ? 'Anticipo por cubrir' : 'Anticipo', usd: anticipo, mxn: tc ? redondeaMxn(anticipo, tc) : null });
+  if (d.saldo.USD > 0) out.push({ concepto: 'Saldo estimado total', usd: d.saldo.USD, mxn: tc ? redondeaMxn(d.saldo.USD, tc) : null });
+  return out;
+}
+
 export function armarConfirmacion(
   r: ReservacionPortal,
   t: Tarifas,
   pagos: PagoPortal[],
   ahora: string,
   tipoCambio: DatosConfirmacion['tipo_cambio'] = null,
+  datosPago: DatosPago | null = null,
 ): DatosConfirmacion {
   const vigentes = pagos.filter((p) => !p.anulado);
   const c = cuentaDeReservacion(r, t, vigentes);
@@ -146,6 +176,7 @@ export function armarConfirmacion(
       detalle: r.anticipo_moneda === 'USD' && sugerido.importe === r.anticipo_acordado ? textoAnticipo(sugerido) : null,
     },
     tipo_cambio: tipoCambio,
+    datos_pago: datosPago,
     aclaraciones: ACLARACIONES,
     emitido_at: ahora,
   };
@@ -514,6 +545,38 @@ export function generarPdfConfirmacion(
   }
   parrafo(`Pagos registrados al ${fechaHoraMx(d.emitido_at)}.`, 7.5, false, SECUNDARIO);
   y += 4;
+
+  // Datos para el pago
+  if (d.datos_pago) {
+    const montos = montosADepositar(d);
+    espacio(48 + montos.length * 5);
+    seccion('Datos para el pago');
+    const filaPago = (k: string, v: string, fuerte = false) => {
+      letra(8.8);
+      color(SECUNDARIO);
+      doc.text(k, M, y);
+      letra(fuerte ? 10.5 : 9.5, true);
+      color(fuerte ? BOSQUE : TEXTO);
+      doc.text(v, M + 38, y);
+      y += fuerte ? 6 : 5.2;
+    };
+    filaPago('Banco', d.datos_pago.banco);
+    filaPago('Titular', d.datos_pago.titular);
+    filaPago('CLABE', clabeLegible(d.datos_pago.clabe), true);
+    if (d.datos_pago.cuenta) filaPago('Cuenta', d.datos_pago.cuenta);
+    filaPago('Referencia', `${d.folio} · ${d.cazador}`);
+    if (montos.length) {
+      y += 1;
+      for (const m of montos) filaPago(m.concepto, `${dinero(m.usd, 'USD')}${m.mxn != null ? `   o   ${dinero(m.mxn, 'MXN')}` : ''}`);
+      if (d.tipo_cambio)
+        parrafo(`Pesos al tipo de cambio ${d.tipo_cambio.valor.toFixed(4)} (${d.tipo_cambio.fuente}). Si pagas en pesos, se abona al saldo en dólares con el FIX del día en que se recibe el depósito.`, 7.5, false, SECUNDARIO);
+    }
+    if (d.datos_pago.notas) {
+      y += 1;
+      parrafo(d.datos_pago.notas, 9, true, TEXTO);
+    }
+    y += 4;
+  }
 
   // Términos
   seccion('Términos y condiciones');
