@@ -13,7 +13,7 @@ import { mensajeDeError, supabase } from '../../../../lib/supabase';
 import { borde, espacio, radio, temas, tipografia } from '../../../../theme';
 
 const t = temas.consulta;
-type CampoTarifa = 'cuota_cazador' | 'cuota_invitado' | 'cuota_nino' | 'venado_base' | 'venado_base_hasta' | 'venado_pulgada' | 'venado_premium_desde' | 'venado_pulgada_premium' | 'anticipo_porcentaje';
+type CampoTarifa = 'cuota_cazador' | 'cuota_invitado' | 'cuota_nino' | 'venado_base' | 'venado_base_hasta' | 'venado_pulgada' | 'venado_premium_desde' | 'venado_pulgada_premium' | 'anticipo_por_ejemplar' | 'anticipo_porcentaje';
 const CAMPOS: { clave: CampoTarifa; etiqueta: string; ayuda?: string }[] = [
   { clave: 'cuota_cazador', etiqueta: 'Estancia por noche: cazador (USD)' },
   { clave: 'cuota_invitado', etiqueta: 'Estancia por noche: acompañante no cazador (USD)' },
@@ -24,9 +24,14 @@ const CAMPOS: { clave: CampoTarifa; etiqueta: string; ayuda?: string }[] = [
   { clave: 'venado_premium_desde', etiqueta: 'Venado: precio premium a partir de (pulgadas B&C)' },
   { clave: 'venado_pulgada_premium', etiqueta: 'Venado: por pulgada arriba del premium (USD)' },
   {
+    clave: 'anticipo_por_ejemplar',
+    etiqueta: 'Anticipo por ejemplar contratado (USD)',
+    ayuda: 'Fijo por cada animal, como dicen los términos. Si no se aprovecha, queda como saldo a favor 12 meses. En 0 se usa el porcentaje.',
+  },
+  {
     clave: 'anticipo_porcentaje',
-    etiqueta: 'Anticipo sugerido (% del costo estimado de cada animal)',
-    ayuda: 'Se calcula sobre cada animal buscado (venado con su puntuación objetivo); no incluye estancia ni servicios.',
+    etiqueta: 'Anticipo en porcentaje (% del costo estimado de cada animal)',
+    ayuda: 'Solo se usa si el anticipo por ejemplar está en 0.',
   },
 ];
 const CATEGORIAS: { valor: EspecieCatalogo['categoria']; nombre: string }[] = [
@@ -78,15 +83,16 @@ export default function TarifasPantalla() {
       if (!Number.isFinite(n) || n < 0 || (c.clave === 'anticipo_porcentaje' && n > 100)) return setError(`Revisa «${c.etiqueta}».`);
       nuevos[c.clave] = n;
     }
+    const modo = nuevos.anticipo_por_ejemplar > 0 ? 'fijo' : 'porcentaje';
     setGuardando(true);
     // Conserva cualquier otro valor guardado (p. ej. precios de fichas anteriores).
     const { error: e } = await supabase
       .from('tarifas')
-      .update({ valores: { ...original, ...nuevos }, actualizado_at: new Date().toISOString() })
+      .update({ valores: { ...original, ...nuevos, anticipo_modo: modo }, actualizado_at: new Date().toISOString() })
       .eq('id', 1);
     setGuardando(false);
     if (e) return setError(mensajeDeError(e));
-    setOriginal({ ...original, ...nuevos });
+    setOriginal({ ...original, ...nuevos, anticipo_modo: modo });
     setOk(true);
   }
 

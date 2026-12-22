@@ -36,7 +36,11 @@ export interface Tarifas {
   venado_pulgada: number;
   venado_premium_desde?: number;
   venado_pulgada_premium?: number;
-  /** Anticipo sugerido: porcentaje del costo estimado de cada animal (15 por omisión) */
+  /** 'fijo' (por omisión): anticipo_por_ejemplar por cada animal; 'porcentaje': anticipo_porcentaje de su costo */
+  anticipo_modo?: 'fijo' | 'porcentaje';
+  /** Anticipo fijo por ejemplar contratado (USD 1,500 según los términos) */
+  anticipo_por_ejemplar?: number;
+  /** Anticipo como porcentaje del costo estimado de cada animal */
   anticipo_porcentaje?: number;
   /** Solo en tarifas guardadas antes del catálogo de especies */
   borrego_rojo_irani?: number;
@@ -53,6 +57,8 @@ export const TARIFAS_INICIALES: Tarifas = {
   venado_pulgada: 100,
   venado_premium_desde: 200,
   venado_pulgada_premium: 150,
+  anticipo_modo: 'fijo',
+  anticipo_por_ejemplar: 1500,
   anticipo_porcentaje: 15,
 };
 
@@ -185,6 +191,8 @@ export interface PagoCuenta {
   aplica_a: Moneda;
   tipo_cambio: number | null;
   anulado?: boolean;
+  /** 'anticipo': cuenta para el saldo a favor de ejemplares no aprovechados */
+  concepto?: string;
 }
 export interface EntradaCuenta {
   cazadores: number;
@@ -216,6 +224,11 @@ export interface Cuenta {
   lineas: Linea[];
   total: Record<Moneda, number>;
   pagado: Record<Moneda, number>;
+  /**
+   * Anticipos de ejemplares no aprovechados (USD): no se aplican a estancia ni
+   * servicios; quedan como saldo a favor por 12 meses. Ya sumados al saldo.
+   */
+  favor: number;
   saldo: Record<Moneda, number>;
   /** importe de cada pago aplicado a su moneda (0 si está anulado) */
   aplicados: number[];
@@ -310,11 +323,22 @@ export function calcularCuenta(e: EntradaCuenta, t: Tarifas): Cuenta {
     pagado[p.aplica_a] += c;
     return pesos(c);
   });
+  // Términos 7 y 15: el anticipo de cada ejemplar no aprovechado queda a favor.
+  // Se cubren primero los aprovechados (impactado no recuperado cuenta como aprovechado).
+  let favor = 0;
+  const porEjemplar = (t.anticipo_modo ?? 'fijo') === 'fijo' ? cent(t.anticipo_por_ejemplar ?? 0) : 0;
+  const noAprovechados = e.animales.filter((a) => a.cobrar === false).reduce((n, a) => n + Math.max(1, Math.round(a.cantidad ?? 1)), 0);
+  if (porEjemplar > 0 && noAprovechados > 0) {
+    const aprovechados = e.animales.filter((a) => a.cobrar !== false).reduce((n, a) => n + Math.max(1, Math.round(a.cantidad ?? 1)), 0);
+    const anticipos = e.pagos.filter((p) => !p.anulado && p.concepto === 'anticipo' && p.aplica_a === 'USD').reduce((n, p) => n + aplicadoCent(p), 0);
+    favor = Math.min(Math.max(anticipos - porEjemplar * aprovechados, 0), porEjemplar * noAprovechados);
+  }
   return {
     lineas,
     total: { USD: pesos(total.USD), MXN: pesos(total.MXN) },
     pagado: { USD: pesos(pagado.USD), MXN: pesos(pagado.MXN) },
-    saldo: { USD: pesos(total.USD - pagado.USD), MXN: pesos(total.MXN - pagado.MXN) },
+    favor: pesos(favor),
+    saldo: { USD: pesos(total.USD - pagado.USD + favor), MXN: pesos(total.MXN - pagado.MXN) },
     aplicados,
   };
 }
@@ -334,7 +358,9 @@ export const ANTICIPO_PORCENTAJE = 15;
 const GRUPOS_ANIMAL: GrupoLinea[] = ['trofeo', 'exotica', 'nativa'];
 
 export interface AnticipoSugerido {
+  modo: 'fijo' | 'porcentaje';
   porcentaje: number;
+  por_ejemplar: number | null;
   /** total en dólares */
   importe: number;
   /** un renglón por animal (o grupo de ejemplares iguales) */
@@ -346,17 +372,30 @@ export interface AnticipoSugerido {
  * estimado de cada animal buscado. No incluye estancia, servicios ni cargos.
  */
 export function anticipoSugerido(cuenta: Cuenta, t: Tarifas): AnticipoSugerido {
+  const fijo = (t.anticipo_modo ?? 'fijo') === 'fijo' && (t.anticipo_por_ejemplar ?? 0) > 0;
   const porcentaje = t.anticipo_porcentaje ?? ANTICIPO_PORCENTAJE;
   const detalle = cuenta.lineas
     .filter((l) => GRUPOS_ANIMAL.includes(l.grupo) && l.moneda === 'USD' && l.importe > 0)
-    .map((l) => ({ concepto: l.concepto, cantidad: l.cantidad, base: l.importe, anticipo: Math.round(cent(l.importe) * porcentaje / 100) / 100 }));
-  return { porcentaje, importe: Math.round(detalle.reduce((a, d) => a + cent(d.anticipo), 0)) / 100, detalle };
+    .map((l) => ({
+      concepto: l.concepto,
+      cantidad: l.cantidad,
+      base: l.importe,
+      anticipo: fijo ? pesos(cent(t.anticipo_por_ejemplar!) * l.cantidad) : Math.round(cent(l.importe) * porcentaje / 100) / 100,
+    }));
+  return {
+    modo: fijo ? 'fijo' : 'porcentaje',
+    porcentaje,
+    por_ejemplar: fijo ? t.anticipo_por_ejemplar! : null,
+    importe: Math.round(detalle.reduce((a, d) => a + cent(d.anticipo), 0)) / 100,
+    detalle,
+  };
 }
 
-/** "15% de cada animal: Oryx cimitarra $525.00 USD, Venado cola blanca $600.00 USD" */
+/** "USD 1,500.00 por ejemplar: ..." o "15% de cada animal: Oryx cimitarra $525.00 USD, ..." */
 export function textoAnticipo(a: AnticipoSugerido): string {
-  if (!a.detalle.length) return `${a.porcentaje}% del costo estimado de cada animal`;
-  return `${a.porcentaje}% de cada animal: ${a.detalle.map((d) => `${d.concepto}${d.cantidad > 1 ? ` × ${d.cantidad}` : ''} ${dinero(d.anticipo, 'USD')}`).join(', ')}`;
+  const base = a.modo === 'fijo' ? `${dinero(a.por_ejemplar!, 'USD')} por ejemplar` : `${a.porcentaje}% de cada animal`;
+  if (!a.detalle.length) return a.modo === 'fijo' ? `${base} contratado` : `${a.porcentaje}% del costo estimado de cada animal`;
+  return `${base}: ${a.detalle.map((d) => `${d.concepto}${d.cantidad > 1 ? ` × ${d.cantidad}` : ''} ${dinero(d.anticipo, 'USD')}`).join(', ')}`;
 }
 
 /**

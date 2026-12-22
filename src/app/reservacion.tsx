@@ -7,9 +7,15 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Aviso, Boton, Campo, Chip, Etiqueta, Filete, Titulo } from '../components/consulta';
 import { DesgloseCuenta, ResumenCuenta } from '../components/cuenta/Cuenta';
+import { Documento } from '../components/legales/Documento';
 import { LogoCompleto } from '../components/logo';
 import { RecuadroFirma } from '../components/reservaciones/RecuadroFirma';
-import { dinero, type Cuenta } from '../lib/cuenta/motor';
+import { dinero, TARIFAS_INICIALES, textoConversion, type Cuenta } from '../lib/cuenta/motor';
+import type { Pago } from '../lib/cuenta/pagos';
+import { descargar } from '../lib/mediciones/compartir';
+import type { FichaPortal } from '../lib/reservaciones/portalFicha';
+import { prepararPdfSalida } from '../lib/salida/compartir';
+import { nombreArchivoSalida } from '../lib/salida/tipos';
 import { fechaHoraMx, fechaLarga, TEXTO_FIRMADO, validarTrazos, type Trazos } from '../lib/reservaciones/confirmacion';
 import { descargarConfirmacion, firmarPortal, tokenDeEnlace, verPortal, type VistaPortal } from '../lib/reservaciones/portal';
 import { borde, espacio, radio, temas, tipografia } from '../theme';
@@ -59,28 +65,63 @@ function Dato({ k, v }: { k: string; v: string }) {
   );
 }
 
-function Parrafos({ texto, tamano = 'cuerpo' }: { texto: string; tamano?: 'cuerpo' | 'secundario' }) {
+/** Después de la cacería: la Ficha de Salida publicada o finalizada, con su PDF. */
+function CuentaFinal({ ficha, folio }: { ficha: FichaPortal; folio: string }) {
+  const [preparando, setPreparando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function pdf() {
+    setError(null);
+    setPreparando(true);
+    try {
+      const listo = await prepararPdfSalida(
+        {
+          ...ficha,
+          folioReservacion: folio,
+          tarifas: { ...TARIFAS_INICIALES, ...ficha.tarifas },
+          pagos: ficha.pagos.map((p, i) => ({ ...p, id: String(i), anulado_at: null }) as unknown as Pago),
+        },
+        nombreArchivoSalida(ficha.folio, ficha.cazador),
+      );
+      descargar(listo);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPreparando(false);
+    }
+  }
+  const final = ficha.estado === 'finalizada';
   return (
-    <View style={{ gap: espacio.s }}>
-      {texto
-        .split(/\n\s*\n/)
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .map((p, i) => {
-          const encabezado = p.length < 70 && !/[.:;]$/.test(p);
-          return (
-            <Text
-              key={i}
-              style={[encabezado ? tipografia.cuerpoFuerte : tipografia[tamano], { color: encabezado ? t.titulo : t.texto }, encabezado && { marginTop: espacio.s }]}
-              accessibilityRole={encabezado ? 'header' : undefined}
-            >
-              {p}
+    <>
+      <Filete />
+      <Titulo nivel={2}>{final ? 'Cuenta final' : 'Cuenta de salida'}</Titulo>
+      <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+        {final ? 'Cuenta cerrada por Rancho Las Lomas.' : 'Cuenta preliminar: puede cambiar hasta que el rancho la cierre.'}
+      </Text>
+      <View style={estilos.tarjeta}>
+        <DesgloseCuenta cuenta={ficha.cuenta} />
+        <ResumenCuenta cuenta={ficha.cuenta} titulo={final ? 'Cuenta final' : 'Cuenta de salida'} etiquetaPagado="Pagos" />
+      </View>
+      {ficha.pagos.length ? (
+        <View style={{ gap: espacio.xs }}>
+          {ficha.pagos.map((p, i) => (
+            <Text key={i} style={[tipografia.secundario, { color: t.texto }]}>
+              {`${fechaCorta(p.fecha)} · ${dinero(p.importe, p.moneda)}${textoConversion(p) ? ` · ${textoConversion(p)}` : ''}`}
             </Text>
-          );
-        })}
-    </View>
+          ))}
+        </View>
+      ) : null}
+      {ficha.notas ? <Text style={[tipografia.cuerpo, { color: t.texto }]}>{ficha.notas}</Text> : null}
+      {Platform.OS === 'web' ? (
+        <Boton variante="secundario" onPress={pdf} cargando={preparando}>
+          Descargar Ficha de Salida (PDF)
+        </Boton>
+      ) : null}
+      {error ? <Aviso>{error}</Aviso> : null}
+    </>
   );
 }
+
+const fechaCorta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export default function PortalReservacion() {
   useSinIndexar();
@@ -116,7 +157,7 @@ export default function PortalReservacion() {
   }
 
   const d = vista.datos;
-  const cuenta: Cuenta = { lineas: d.lineas, total: d.total, pagado: d.pagado, saldo: d.saldo, aplicados: [] };
+  const cuenta: Cuenta = { lineas: d.lineas, total: d.total, pagado: d.pagado, favor: 0, saldo: d.saldo, aplicados: [] };
   const adicionales = d.lineas.filter((l) => l.grupo === 'servicio');
   const motivoFirma = validarTrazos(trazos);
   const puedeFirmar = nombre.trim().length >= 3 && acepto && consiento && !motivoFirma;
@@ -169,6 +210,8 @@ export default function PortalReservacion() {
             <Chip tono={vista.firma ? 'exito' : 'alerta'}>{vista.firma ? 'Firmado' : 'Firma pendiente'}</Chip>
           </View>
         </View>
+
+        {vista.ficha ? <CuentaFinal ficha={vista.ficha} folio={d.folio} /> : null}
 
         <Filete />
         <Titulo nivel={2}>Detalles de la cacería</Titulo>
@@ -239,13 +282,13 @@ export default function PortalReservacion() {
         <Filete />
         <Titulo nivel={2}>Términos y condiciones</Titulo>
         <View style={estilos.tarjeta}>
-          <Parrafos texto={vista.terminos} />
+          <Documento texto={vista.terminos} />
         </View>
         {vista.privacidad ? (
           <>
             <Titulo nivel={2}>Aviso de privacidad</Titulo>
             <View style={estilos.tarjeta}>
-              <Parrafos texto={vista.privacidad} tamano="secundario" />
+              <Documento texto={vista.privacidad} tamano="secundario" />
             </View>
           </>
         ) : null}

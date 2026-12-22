@@ -13,9 +13,12 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 -- Catálogo y tarifas
 select pg_temp.afirmar((select count(*) = 5 from public.especies where activa), 'catálogo inicial: 5 especies');
 select pg_temp.afirmar((select precio = 50 and moneda = 'USD' from public.servicios limit 1), 'servicio de descopinado: 50 USD por animal');
-select pg_temp.afirmar((select texto like '%$50 USD por animal.%' from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos vigentes con el precio nuevo');
-select pg_temp.afirmar((select count(*) = 2 from public.documentos_legales where tipo = 'terminos'), 'la versión anterior de los términos se conserva');
-select pg_temp.afirmar((select (valores ->> 'anticipo_porcentaje')::int = 15 from public.tarifas where id = 1), 'anticipo sugerido: 15 % de cada animal');
+select pg_temp.afirmar((select texto like '%tarifa conjunta de USD 50 por ejemplar%' from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos vigentes: descopinado USD 50 por ejemplar');
+select pg_temp.afirmar((select count(*) = 3 from public.documentos_legales where tipo = 'terminos'), 'las versiones anteriores de los términos se conservan');
+select pg_temp.afirmar((select texto like '# RANCHO LAS LOMAS%' and texto like '%**USD 1,500 por ejemplar contratado**%' and texto like '%saldo a favor durante los siguientes 12 meses%'
+                        from public.documentos_legales where tipo = 'terminos' order by id desc limit 1), 'términos definitivos del rancho vigentes');
+select pg_temp.afirmar((select valores ->> 'anticipo_modo' = 'fijo' and (valores ->> 'anticipo_por_ejemplar')::int = 1500 and (valores ->> 'anticipo_porcentaje')::int = 15
+                        from public.tarifas where id = 1), 'anticipo: USD 1,500 por ejemplar (porcentaje como alternativa)');
 select pg_temp.afirmar((select (valores ->> 'cuota_nino')::int = 100 and (valores ->> 'venado_pulgada_premium')::int = 150
                         and (valores ->> 'venado_premium_desde')::int = 200 from public.tarifas), 'tarifas: niño 100, premium 150 desde 200');
 select pg_temp.afirmar((select jsonb_array_length(public.tarifas_vigentes() -> 'especies') = 5), 'la copia de tarifas lleva las especies');
@@ -163,22 +166,61 @@ end $$;
 
 -- Cierre: solo la llave de servicio; con saldo exige justificación
 do $$ begin
-  perform public.finalizar_ficha((select id from public.fichas_salida where cazador = 'Cazador Prueba'), 1, 0, 0, 0, null);
+  perform public.finalizar_ficha((select id from public.fichas_salida where cazador = 'Cazador Prueba'), 1, 0, 0, 0, 0, null);
   raise exception 'FALLA: admin cerró sin la función';
 exception when insufficient_privilege then raise notice 'ok - el cierre solo lo hace la función del servidor';
 end $$;
 reset role;
 do $$ begin
-  perform public.finalizar_ficha((select id from public.fichas_salida where cazador = 'Cazador Prueba'), 6000, 1000, 10, 0, '');
+  perform public.finalizar_ficha((select id from public.fichas_salida where cazador = 'Cazador Prueba'), 6000, 1000, 10, 0, 0, '');
   raise exception 'FALLA: cerró con saldo sin justificación';
 exception when raise_exception then
   if sqlerrm like 'FALLA%' then raise; end if;
   raise notice 'ok - con saldo pendiente se exige justificación';
 end $$;
-select public.finalizar_ficha(:'f1', 6000, 1000, 10, 0, 'Paga el lunes por transferencia');
+select public.finalizar_ficha(:'f1', 6000, 1000, 10, 0, 1500, 'Paga el lunes por transferencia');
 select pg_temp.afirmar((select estatus = 'finalizada' and cierre_excepcion like 'Paga%' from public.reservaciones where id = :'r1')
                        and (select estado = 'finalizada' and saldo_usd = 10 from public.fichas_salida where id = :'f1'),
   'cerrar con excepción finaliza la reservación y conserva el saldo');
+select pg_temp.afirmar((select saldo_favor_usd = 1500 and saldo_favor_vence = ((now() at time zone 'America/Monterrey')::date + interval '12 months')::date from public.fichas_salida where id = :'f1'),
+  'el anticipo de ejemplares no aprovechados queda a favor 12 meses');
+
+-- Borrar reservaciones (administrador): con firma, pagos vigentes o ficha finalizada no se puede
+set role authenticated;
+do $$ begin
+  perform public.borrar_reservacion((select id from public.reservaciones where folio = 'RLL-2027-001'));
+  raise exception 'FALLA: se borró una reservación firmada';
+exception when raise_exception then
+  if sqlerrm like 'FALLA%' then raise; end if;
+  raise notice 'ok - una reservación con firma no se borra';
+end $$;
+insert into public.reservaciones (cazador_id, llegada, salida) select id, '2027-03-01', '2027-03-03' from public.cazadores;
+select id as r3 from public.reservaciones where llegada = '2027-03-01' \gset
+insert into public.pagos (clave, reservacion_id, fecha, concepto, importe, moneda, aplica_a, metodo)
+values (gen_random_uuid(), :'r3', '2027-02-01', 'anticipo', 1500, 'USD', 'USD', 'transferencia');
+do $$ begin
+  perform public.borrar_reservacion((select id from public.reservaciones where llegada = '2027-03-01'));
+  raise exception 'FALLA: se borró con pagos vigentes';
+exception when raise_exception then
+  if sqlerrm like 'FALLA%' then raise; end if;
+  raise notice 'ok - con pagos vigentes no se borra';
+end $$;
+update public.pagos set anulado_at = now(), anulado_motivo = 'Prueba' where reservacion_id = :'r3';
+select public.borrar_reservacion(:'r3');
+select pg_temp.afirmar((select count(*) = 0 from public.reservaciones where id = :'r3') and (select count(*) = 0 from public.pagos where reservacion_id = :'r3'),
+  'sin firma ni pagos vigentes se borra con sus pagos anulados');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  perform public.borrar_reservacion((select id from public.reservaciones limit 1));
+  raise exception 'FALLA: el personal borró';
+exception when insufficient_privilege or raise_exception then
+  if sqlerrm like 'FALLA%' then raise; end if;
+  raise notice 'ok - solo el administrador borra reservaciones';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+reset role;
+select pg_temp.afirmar((select count(*) > 0 from public.auditoria where tabla = 'reservaciones' and accion = 'delete')
+                       and (select count(*) > 0 from public.auditoria where tabla = 'pagos' and accion = 'delete'), 'el borrado queda en la bitácora');
 set role authenticated;
 do $$ begin
   update public.fichas_salida set cazador = 'x' where estado = 'finalizada';

@@ -112,7 +112,14 @@ export default function ExpedienteReservacion() {
     }
   })();
   const comparacion = r.ficha && s.estimada && s.cuenta ? compararCuentas(s.estimada, s.cuenta) : null;
-  const puedeBorrar = r.estatus === 'pendiente' && !pagos.length && !firmas.length && !r.ficha;
+  // Mismas reglas que borrar_reservacion en la base de datos.
+  const motivoNoBorrar = firmas.length
+    ? 'Tiene firmas del cliente (evidencia legal), así que no se puede borrar.'
+    : pagos.some((p) => !p.anulado_at)
+      ? 'Tiene pagos vigentes: anúlalos primero para poder borrarla.'
+      : r.ficha?.estado === 'finalizada'
+        ? 'Tiene una Ficha de Salida finalizada, así que no se puede borrar.'
+        : null;
   const fmt = (v: Record<Moneda, number>) => [v.USD || !v.MXN ? dinero(v.USD, 'USD') : null, v.MXN ? dinero(v.MXN, 'MXN') : null].filter(Boolean).join('\n');
 
   const confirmar = () => accion('confirmar', async () => (await confirmarReservacion(r.id), setAviso('Reservación confirmada: tarifas guardadas y enlace creado.'), recargar()));
@@ -160,7 +167,7 @@ export default function ExpedienteReservacion() {
   const borrar = () =>
     accion('borrar', async () => {
       if (!confirmarBorrar) return setConfirmarBorrar(true);
-      const { error: e } = await supabase.from('reservaciones').delete().eq('id', r.id);
+      const { error: e } = await supabase.rpc('borrar_reservacion', { p_reservacion: r.id });
       if (e) throw e;
       router.replace('/admin/reservaciones');
     });
@@ -378,11 +385,15 @@ export default function ExpedienteReservacion() {
           </Aviso>
         ) : null}
 
-        {puedeBorrar ? (
-          <Boton variante="peligro" onPress={borrar} cargando={ocupado === 'borrar'}>
-            {confirmarBorrar ? '¿Seguro? Se borra la reservación' : 'Borrar reservación'}
-          </Boton>
-        ) : null}
+        <Filete />
+        <Boton variante="peligro" onPress={borrar} cargando={ocupado === 'borrar'} deshabilitado={!!motivoNoBorrar}>
+          {confirmarBorrar
+            ? `¿Seguro? Se borra la reservación${pagos.length ? ', sus pagos anulados' : ''}${r.ficha ? ' y su Ficha de Salida' : ''}`
+            : 'Borrar reservación'}
+        </Boton>
+        <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+          {motivoNoBorrar ?? 'El borrado queda registrado en la bitácora de auditoría. No se puede deshacer.'}
+        </Text>
       </ScrollView>
     </View>
   );

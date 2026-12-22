@@ -39,6 +39,7 @@ import {
   type Moneda,
   type Tarifas,
 } from '../../../../../lib/salida/calculo';
+import { cerrarFicha } from '../../../../../lib/salida/cierre';
 import { prepararPdfSalida } from '../../../../../lib/salida/compartir';
 import {
   fechaCortaIso,
@@ -121,6 +122,10 @@ export default function EditarSalida() {
   const [pdf, setPdf] = useState<PdfListo | null>(null);
   const [preparando, setPreparando] = useState(false);
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  const [excepcion, setExcepcion] = useState('');
+  const [confirmarCierre, setConfirmarCierre] = useState(false);
+  const [cerrando, setCerrando] = useState(false);
+  const [recarga, setRecarga] = useState(0);
 
   const finalizada = cargada?.estado === 'finalizada';
 
@@ -224,7 +229,7 @@ export default function EditarSalida() {
     return () => {
       vivo = false;
     };
-  }, [idRuta, nueva, recargarPagos]);
+  }, [idRuta, nueva, recargarPagos, recarga]);
 
   // Datos limpios y errores de captura
   const errores: string[] = [];
@@ -368,6 +373,23 @@ export default function EditarSalida() {
     }
   }
 
+  async function finalizar() {
+    if (!cargada) return;
+    if (!confirmarCierre) return setConfirmarCierre(true);
+    setError(null);
+    setCerrando(true);
+    try {
+      await cerrarFicha(cargada.id, excepcion.trim());
+      setConfirmarCierre(false);
+      setRecarga((n) => n + 1);
+    } catch (e) {
+      setError((e as Error).message);
+      setConfirmarCierre(false);
+    } finally {
+      setCerrando(false);
+    }
+  }
+
   async function borrar() {
     if (!cargada) return;
     if (!confirmarBorrar) return setConfirmarBorrar(true);
@@ -414,7 +436,15 @@ export default function EditarSalida() {
             Ver reservación
           </Boton>
         ) : null}
-        {finalizada ? <Aviso tono="exito">Ficha finalizada: ya no se modifica.</Aviso> : null}
+        {finalizada ? (
+          <Aviso tono="exito">
+            {`Ficha finalizada: ya no se modifica.${
+              cargada?.saldo_favor_usd && cargada.saldo_favor_vence
+                ? ` Saldo a favor de ${dinero(cargada.saldo_favor_usd, 'USD')}, vigente hasta el ${fechaCortaIso(cargada.saldo_favor_vence)}.`
+                : ''
+            }`}
+          </Aviso>
+        ) : null}
 
         <Campo etiqueta="Cazador" value={cazador} onChangeText={(v) => (setCazador(v), tocar())} maxLength={80} editable={!finalizada} />
         <Campo etiqueta="Fecha" value={fecha} onChangeText={(v) => (setFecha(v), tocar())} placeholder="dd/mm/aaaa" maxLength={10} editable={!finalizada} />
@@ -694,6 +724,31 @@ export default function EditarSalida() {
                 </Boton>
               </View>
             )}
+          </View>
+        ) : null}
+        {cargada && !finalizada ? (
+          <View style={estilos.tarjeta}>
+            <Etiqueta>Cerrar la cacería</Etiqueta>
+            <Text style={[tipografia.secundario, { color: t.textoSecundario }]}>
+              {`Finaliza la ficha${cargada.reservacion_id ? ' y la reservación' : ''}: ya no se podrá editar y el cliente verá la cuenta final. El servidor recalcula la cuenta con lo guardado.`}
+            </Text>
+            {cuenta && cuenta.favor > 0 ? (
+              <Aviso tono="alerta">{`Quedará un saldo a favor de ${dinero(cuenta.favor, 'USD')} (anticipo de ejemplares no aprovechados), vigente 12 meses.`}</Aviso>
+            ) : null}
+            {cuenta && (cuenta.saldo.USD > 0 || cuenta.saldo.MXN > 0) ? (
+              <Campo
+                etiqueta="Justificación para cerrar con saldo pendiente"
+                value={excepcion}
+                onChangeText={setExcepcion}
+                maxLength={500}
+                multiline
+                ayuda="Ej. Paga el lunes por transferencia."
+              />
+            ) : null}
+            {sucio ? <Aviso tono="alerta">Guarda los cambios antes de finalizar.</Aviso> : null}
+            <Boton variante={confirmarCierre ? 'peligro' : 'secundario'} onPress={finalizar} cargando={cerrando} deshabilitado={sucio}>
+              {confirmarCierre ? '¿Seguro? Ya no se podrá editar' : 'Finalizar ficha'}
+            </Boton>
           </View>
         ) : null}
         {puedeBorrar ? (

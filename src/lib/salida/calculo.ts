@@ -59,7 +59,7 @@ export const cobrable = (a: Animal) => (a.estado ?? 'cazado') !== 'no_cazado';
 
 export function entradaDeFicha(f: Ficha, pagos: PagoCuenta[]): EntradaCuenta {
   const anterior: PagoCuenta[] =
-    f.anticipo > 0 ? [{ importe: f.anticipo, moneda: f.anticipo_moneda, aplica_a: 'USD', tipo_cambio: f.tipo_cambio > 0 ? f.tipo_cambio : 1 }] : [];
+    f.anticipo > 0 ? [{ importe: f.anticipo, moneda: f.anticipo_moneda, aplica_a: 'USD', tipo_cambio: f.tipo_cambio > 0 ? f.tipo_cambio : 1, concepto: 'anticipo' }] : [];
   return {
     cazadores: f.cazadores ?? 1,
     noches_cazador: f.dias_cazador,
@@ -69,6 +69,7 @@ export function entradaDeFicha(f: Ficha, pagos: PagoCuenta[]): EntradaCuenta {
     noches_nino: f.dias_nino ?? 0,
     animales: f.animales.map((a) => ({
       especie: a.especie,
+      cantidad: 1,
       puntuacion: a.puntuacion,
       cobrar: cobrable(a),
       etiqueta: a.estado === 'impactado' ? 'Impactado no recuperado (puntuación estimada)' : undefined,

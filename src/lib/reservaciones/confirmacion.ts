@@ -6,6 +6,7 @@
  * fuera del motor, y el PDF recibe el constructor de jsPDF y los recursos.
  */
 import { anticipoSugerido, formatoBC, dinero, textoAnticipo, especieDe, estancia, importeAplicado, saldoUnico, textoConversion, type Linea, type Moneda, type Tarifas } from '../cuenta/motor.ts';
+import { bloques, textoPlano } from '../legales/markdown.ts';
 import { cuentaDeReservacion, NOMBRE_ESTATUS, nochesFacturables, type DatosCuentaReservacion, type EstatusReservacion } from './calculo.ts';
 
 export const SERVICIOS_INCLUIDOS = [
@@ -303,6 +304,52 @@ export function generarPdfConfirmacion(
     }
   };
 
+  // Documento legal con formato sencillo (ver legales/markdown.ts)
+  const documento = (md: string, tam: number) => {
+    for (const b of bloques(md)) {
+      if (b.tipo === 'titulo') {
+        if (b.nivel === 1) continue; // el nombre del rancho ya está en el encabezado
+        espacio(14); // el encabezado no se queda solo al final de la hoja
+        y += b.nivel === 2 ? 0 : 1.5;
+        parrafo(textoPlano(b.texto), b.nivel === 2 ? tam + 1.2 : tam + 0.7, true, BOSQUE);
+        y += 1.5;
+      } else if (b.tipo === 'parrafo') {
+        parrafo(textoPlano(b.texto), tam, false, TEXTO);
+        y += 2;
+      } else if (b.tipo === 'lista') {
+        for (const el of b.elementos) {
+          letra(tam);
+          color(TEXTO);
+          espacio(tam * 0.42 + 1);
+          doc.text('•', M + 2, y);
+          parrafo(textoPlano(el), tam, false, TEXTO, 6);
+          y += 0.8;
+        }
+        y += 1.2;
+      } else if (b.tipo === 'tabla') {
+        const h = tam * 0.42 + 2.2;
+        espacio(h * (b.filas.length + 1) + 2);
+        const fila = (c: string[], negrita: boolean) => {
+          letra(tam - 0.3, negrita);
+          color(negrita ? SECUNDARIO : TEXTO);
+          const izq = doc.splitTextToSize(textoPlano(c[0] ?? ''), UTIL * 0.7) as string[];
+          doc.text(izq[0], M + 2, y);
+          doc.text(textoPlano(c.slice(1).join('  ')), M + UTIL - 2, y, { align: 'right' });
+          y += h - 1.2;
+          raya(M, y - 1.4, M + UTIL, y - 1.4);
+          y += 1.2;
+        };
+        fila(b.encabezado, true);
+        for (const f of b.filas) fila(f, false);
+        y += 2;
+      } else {
+        espacio(4);
+        raya(M, y, M + UTIL, y, ARENA, 0.3);
+        y += 4;
+      }
+    }
+  };
+
   // Encabezado
   y = 12;
   if (recursos.logo) {
@@ -470,22 +517,11 @@ export function generarPdfConfirmacion(
 
   // Términos
   seccion('Términos y condiciones');
-  for (const p of terminos.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)) {
-    const encabezado = p.length < 70 && !/[.:;]$/.test(p);
-    if (encabezado) {
-      espacio(14); // el encabezado no se queda solo al final de la hoja
-      y += 1;
-      parrafo(p, 9.5, true, BOSQUE);
-    } else parrafo(p, 8.8, false, TEXTO);
-    y += 2;
-  }
+  documento(terminos, 8.8);
   if (privacidad) {
     y += 2;
     seccion('Aviso de privacidad');
-    for (const p of privacidad.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)) {
-      parrafo(p, 8, false, TEXTO);
-      y += 1.5;
-    }
+    documento(privacidad, 8);
   }
 
   // Firma (bloque indivisible)

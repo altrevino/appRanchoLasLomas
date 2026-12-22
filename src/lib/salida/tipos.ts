@@ -33,6 +33,9 @@ export interface FichaSalida {
   total_mxn: number | null;
   saldo_mxn: number | null;
   finalizada_at: string | null;
+  /** anticipos de ejemplares no aprovechados, guardados al finalizar */
+  saldo_favor_usd?: number | null;
+  saldo_favor_vence?: string | null;
   creado_at: string;
 }
 
@@ -67,6 +70,7 @@ export function normalizarFicha(f: FichaSalida): FichaSalida {
     saldo_usd: num(f.saldo_usd),
     total_mxn: num(f.total_mxn),
     saldo_mxn: num(f.saldo_mxn),
+    saldo_favor_usd: num(f.saldo_favor_usd),
   };
 }
 

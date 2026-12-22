@@ -15,7 +15,7 @@ insert into public.fichas_salida (cazador, fecha, tipo_cambio, tarifas) values (
 insert into public.pagos (clave, ficha_id, fecha, concepto, importe, moneda, aplica_a, metodo)
 select gen_random_uuid(), id, '2027-02-01', 'anticipo', 100, 'USD', 'USD', 'efectivo' from public.fichas_salida where cazador = 'Borrado';
 reset role;
-select public.finalizar_ficha(id, 0, 0, 0, 0, null) from public.fichas_salida where cazador = 'Borrado';
+select public.finalizar_ficha(id, 0, 0, 0, 0, 0, null) from public.fichas_salida where cazador = 'Borrado';
 delete from public.perfiles where id = '00000000-0000-0000-0000-0000000000b1';
 select pg_temp.afirmar((select p.creado_por is null from public.pagos p join public.fichas_salida f on f.id = p.ficha_id where f.cazador = 'Borrado'), 'el pago queda sin usuario');
 select pg_temp.afirmar((select estado = 'finalizada' and creado_por is null from public.fichas_salida where cazador = 'Borrado'), 'la ficha finalizada queda sin usuario');
