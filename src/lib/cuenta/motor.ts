@@ -275,7 +275,7 @@ export function calcularCuenta(e: EntradaCuenta, t: Tarifas): Cuenta {
 
   for (const s of e.servicios) {
     if (!(s.cantidad > 0)) continue;
-    push({ grupo: 'servicio', concepto: s.nombre, ingles: 'Additional service', cantidad: s.cantidad, unidad: 'servicio', unitario: s.precio, moneda: s.moneda, importeCent: Math.round(cent(s.precio) * s.cantidad) });
+    push({ grupo: 'servicio', concepto: s.nombre, ingles: 'Additional service', detalle: `${s.cantidad} × ${dinero(s.precio, s.moneda)}`, cantidad: s.cantidad, unidad: 'servicio', unitario: s.precio, moneda: s.moneda, importeCent: Math.round(cent(s.precio) * s.cantidad) });
   }
   for (const o of e.otros) {
     if (!o.monto) continue;
